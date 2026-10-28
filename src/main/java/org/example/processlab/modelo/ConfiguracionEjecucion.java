@@ -16,19 +16,83 @@ public class ConfiguracionEjecucion {
     private File ficheroStdout, ficheroStderr;
     private File directorioTrabajo;
 
+    /**
+     * Constructor sin parámetros que usa los valores predeterminados
+     */
     public ConfiguracionEjecucion() {
         this.tarea = TipoTarea.TEXT_ANALYZER;
         this.modo = ModoEjecucion.INDIVIDUAL;
         this.numeroProcesos = 1;
+        this.argumentos = new ArrayList<>();
         this.origenEntrada = OrigenEntrada.TEXTO;
         this.textoEntrada = "";
         this.destinoStdout = DestinoSalida.CAPTURAR;
         this.destinoStderr = DestinoSalida.CAPTURAR;
-        this.argumentos = new ArrayList<>();
-        this.ficheroEntrada = null;
-        this.ficheroStdout = null;
-        this.ficheroStderr = null;
-        this.directorioTrabajo = null;
+    }
+
+    /**
+     * Constructor de copia que crea un objeto nuevo utilizando los valores de una
+     * configuración existente. Primero comprueba que otra no sea null, luego copia sus
+     * atributos. Así, ambas configuraciones empiezan con los mismos argumentos, pero
+     * no comparten la misma lista
+     *
+     * @param otra configuración que se quiere copiar. No puede ser null
+     */
+    public ConfiguracionEjecucion(ConfiguracionEjecucion otra) {
+        if (otra == null) {
+            throw new IllegalArgumentException(
+                    "La configuración que se quiere copiar no puede ser null"
+            );
+        }
+
+        this.tarea = otra.tarea;
+        this.modo = otra.modo;
+        this.numeroProcesos = otra.numeroProcesos;
+
+        this.argumentos = new ArrayList<>(otra.argumentos);
+
+        this.origenEntrada = otra.origenEntrada;
+        this.textoEntrada = otra.textoEntrada;
+        this.ficheroEntrada = otra.ficheroEntrada;
+
+        this.destinoStdout = otra.destinoStdout;
+        this.destinoStderr = otra.destinoStderr;
+
+        this.ficheroStdout = otra.ficheroStdout;
+        this.ficheroStderr = otra.ficheroStderr;
+        this.directorioTrabajo = otra.directorioTrabajo;
+    }
+
+    /**
+     * Crea una configuración con los datos que le proporcionamos en el momento,
+     * usando los setters para validarlos antes de guardarlos.
+     *
+     * @param tarea
+     * @param modo
+     * @param numeroProcesos
+     * @param argumentos
+     * @param origenEntrada
+     * @param textoEntrada
+     * @param ficheroEntrada
+     * @param destinoStdout
+     * @param destinoStderr
+     * @param ficheroStdout
+     * @param ficheroStderr
+     * @param directorioTrabajo
+     */
+    public ConfiguracionEjecucion(TipoTarea tarea, ModoEjecucion modo, int numeroProcesos, List<String> argumentos, OrigenEntrada origenEntrada, String textoEntrada, File ficheroEntrada, DestinoSalida destinoStdout, DestinoSalida destinoStderr, File ficheroStdout, File ficheroStderr, File directorioTrabajo) {
+        setTarea(tarea);
+        setModo(modo);
+        setNumeroProcesos(numeroProcesos);
+        setArgumentos(argumentos);
+        setOrigenEntrada(origenEntrada);
+        setTextoEntrada(textoEntrada);
+        setFicheroEntrada(ficheroEntrada);
+        setDestinoStdout(destinoStdout);
+        setDestinoStderr(destinoStderr);
+        setFicheroStdout(ficheroStdout);
+        setFicheroStderr(ficheroStderr);
+        setDirectorioTrabajo(directorioTrabajo);
     }
 
     public TipoTarea getTarea() {
