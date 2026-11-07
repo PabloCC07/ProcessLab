@@ -3,6 +3,7 @@ package org.example.processlab.modelo;
 import javax.swing.*;
 
 public class Ejecucion {
+
     private long id;
     private ConfiguracionEjecucion configuracion;
     private Process proceso;
