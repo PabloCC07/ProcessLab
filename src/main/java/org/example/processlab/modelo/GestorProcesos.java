@@ -1,6 +1,9 @@
 package org.example.processlab.modelo;
 
 import java.io.File;
+import java.io.IOException;
+import java.net.URISyntaxException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -9,6 +12,8 @@ public class GestorProcesos {
     private long siguienteId;
 
     public GestorProcesos() {
+        this.ejecuciones = new ArrayList<>();
+        this.siguienteId = 1;
     }
 
     public GestorProcesos(List<Ejecucion> ejecuciones, long siguienteId) {
@@ -40,6 +45,7 @@ public class GestorProcesos {
 
     /**
      * Método reusable que comprueba si ConfiguracionEjecucion es nulo
+     *
      * @param configuracion
      */
     private void comprobarNullConfiguracion(ConfiguracionEjecucion configuracion) {
@@ -50,6 +56,7 @@ public class GestorProcesos {
     /**
      * Método que valida la configuración de los atributos de la clase ConfiguracionEjecucion
      * llamándo a otros dos métodos auxiliares
+     *
      * @param configuracion
      */
     private void validarConfiguracion(ConfiguracionEjecucion configuracion) {
@@ -99,6 +106,7 @@ public class GestorProcesos {
     /**
      * Método que comprueba si podemos usar el fichero elegido para guardar la salida de un proces,
      * que incluye stdout y stderr
+     *
      * @param destino
      * @param fichero
      * @param directorio
@@ -122,7 +130,7 @@ public class GestorProcesos {
             throw new IllegalArgumentException("Selecciona un fichero para " + canal);
 
         /*
-        Si la salida existe pero no es un objeto File o no se puede escribir en ella lanza una
+        Si la salida existe, pero no es un objeto File o no se puede escribir en ella lanza una
         excepción
          */
         if (salida.exists()) {
@@ -151,6 +159,7 @@ public class GestorProcesos {
     /**
      * Método que recibe un fichero de trabajo y un directorio de trabajo, comprueba que haya un fichero
      * seleccionado y devuelve la ruta de trabajo completa que apunta al fichero, pero no lo crea
+     *
      * @param fichero
      * @param directorio
      * @return devuelve un objeto File que representa la ruta completa del fichero
@@ -208,10 +217,109 @@ public class GestorProcesos {
         };
     }
 
-    //TODO: método prepararComando
-    /*
+    /**
+     * Recibe y valida la configuración de una tarea individual y construye el comando con el ejecutable de Java, la ruta de las clases compiladas,
+     * el nombre de la clase principal y los argumentos. Configura el directorio de trabajo indicado o, si no se ha elegido ninguno, usa el de ProcessLab.
+     * Si TextAnalyzer tiene un fichero como origen de entrada, lo conecta a la entrada estándar. También configura por separado la salida estándar y la salida
+     * de errores para que se puedan leer, se escriban en un fichero o se descarten. Devuelve el ProcessBuilder listo para que lanzar() arranque el proceso.
+     *
+     * @param configuracion
+     * @return
+     */
     private ProcessBuilder prepararComando(ConfiguracionEjecucion configuracion) {
 
+        validarConfiguracion(configuracion);
+        String clasePrincipal = seleccionarClasePrincipal(configuracion.getTarea());
+        /*
+        Construye y guarda la ruta a java.exe, que más adelante indicará que programa abrir cuando ProcessLab arranque el proceso hijo.
+         */
+        String ejecutableJava = Path.of(System.getProperty("java.home"), "bin", "java.exe").toString();
+
+        try {
+            /*
+            Obtiene la ruta desde la que Java cargó GestorProcesos y la guarda como texto en rutaClases. Luego se usa para indicarle al
+            proceso hijo donde buscar la clase compilada de TextAnalyzer o PrimeBenchmark.
+             */
+            String rutaClases = Path.of(GestorProcesos.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
+
+            List<String> comando = new ArrayList<>();
+            comando.add(ejecutableJava);
+            comando.add("-cp");
+            comando.add(rutaClases);
+            comando.add(clasePrincipal);
+
+            comando.addAll(configuracion.getArgumentos());
+
+            ProcessBuilder pb = new ProcessBuilder(comando);
+
+            File directorio = configuracion.getDirectorioTrabajo();
+            if (directorio == null)
+                directorio = new File(System.getProperty("user.dir"));
+
+            pb.directory(directorio);
+
+            if (configuracion.getTarea() == TipoTarea.TEXT_ANALYZER && configuracion.getOrigenEntrada() == OrigenEntrada.FICHERO) {
+                File entrada = resolverFichero(configuracion.getFicheroEntrada(), directorio);
+                pb.redirectInput(entrada);
+            }
+
+            switch (configuracion.getDestinoStdout()) {
+                case CAPTURAR -> pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                case FICHERO -> pb.redirectOutput(resolverFichero(configuracion.getFicheroStdout(), directorio));
+                case DESCARTAR -> pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            }
+
+            switch (configuracion.getDestinoStderr()) {
+                case CAPTURAR -> pb.redirectError(ProcessBuilder.Redirect.PIPE);
+                case FICHERO -> pb.redirectError(resolverFichero(configuracion.getFicheroStderr(), directorio));
+                case DESCARTAR -> pb.redirectError(ProcessBuilder.Redirect.DISCARD);
+            }
+
+            return pb;
+
+        } catch (URISyntaxException e) {
+            throw new RuntimeException(e);
+        }
     }
+
+    /**
+     * Intenta arrancar el programa elegido y devuelve el registro de ese intento. Primero valida la configuración con prepararComando(),
+     * si ese paso funciona crea un registro Ejecucion en estado PENDIENTE y lo añade al historial. Después lanza el proceso con start(),
+     * si Java arranca el proceso, registrarIncicio() guarda el proceso y su PID y mara el registro como EJECUTANDO. Si el arranque falla
+     * registrarErrorArranque() guarda el motivo y marca el registro como ERROR. Devuelve la Ejecucion para que el controlador la muestre
+     * en el monitor.
+     *
+     * @param configuracion
+     * @return devuelve el registro del intento de arranque
      */
+    public Ejecucion lanzar(ConfiguracionEjecucion configuracion) {
+        ProcessBuilder pb = prepararComando(configuracion);
+        Ejecucion ejecucion = prepararRegistro(configuracion);
+
+        try {
+            Process proceso = pb.start();
+            ejecucion.registrarInicio(proceso);
+
+        } catch (IOException e) {
+            ejecucion.registrarErrorArranque(e.getMessage());
+        }
+        return ejecucion;
+    }
+
+    /**
+     * recibe una ejecución y revisa si su proceso ha terminado. Si la ejecución está en curso o se ha solicitado detenerla y el proceso ya ha acabado,
+     * obtiene su código de salida y llama a registrarFin() para actualizar el registro. Si el proceso sigue activo, el método devuelve el control de inmediato.
+     * @param ejecucion
+     */
+    public void comprobarFin(Ejecucion ejecucion) {
+        if (ejecucion.getEstado() == EstadoEjecucion.EJECUTANDO || ejecucion.getEstado() == EstadoEjecucion.DETENCION_SOLICITADA) {
+            if (ejecucion.getProceso().isAlive()) {
+                return;
+            }
+
+            ejecucion.registrarFin(ejecucion.getProceso().exitValue());
+        }
+    }
+
+    // TODO: método solicitarDetencion()
 }
