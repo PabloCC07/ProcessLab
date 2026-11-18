@@ -1,0 +1,145 @@
+.root {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+    -fx-background-color: #f3f6fa;
+    -fx-text-fill: #172b46;
+}
+
+.cabecera {
+    -fx-padding: 20 26;
+    -fx-background-color: #142d4e;
+}
+
+.cabecera .titulo {
+    -fx-font-size: 27px;
+    -fx-font-weight: bold;
+    -fx-text-fill: white;
+}
+
+.cabecera .subtitulo {
+    -fx-text-fill: #c1d3e9;
+}
+
+.seccion {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #183759;
+}
+
+.formulario {
+    -fx-padding: 22;
+    -fx-background-color: white;
+}
+
+.resultados {
+    -fx-padding: 22;
+    -fx-background-color: #f3f6fa;
+}
+
+.label {
+    -fx-text-fill: #203852;
+}
+
+.text-field, .text-area, .combo-box, .spinner {
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+}
+
+.text-field, .combo-box {
+    -fx-pref-height: 34;
+}
+
+.button {
+    -fx-padding: 9 13;
+    -fx-background-radius: 6;
+    -fx-background-color: #e5edf5;
+    -fx-text-fill: #193d65;
+    -fx-cursor: hand;
+}
+
+.button:hover {
+    -fx-background-color: #d6e4f2;
+}
+
+.primario {
+    -fx-background-color: #2463a8;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.primario:hover {
+    -fx-background-color: #194f8c;
+}
+
+.detener {
+    -fx-background-color: #fae6e5;
+    -fx-text-fill: #9c302d;
+}
+
+.detener:hover {
+    -fx-background-color: #f5d4d2;
+}
+
+.table-view {
+    -fx-background-color: white;
+    -fx-border-color: #dbe3ed;
+}
+
+.table-view .column-header-background, .table-view .column-header {
+    -fx-background-color: #e8eef5;
+}
+
+.table-row-cell {
+    -fx-cell-size: 36;
+}
+
+.table-row-cell:odd {
+    -fx-background-color: #f6f8fb;
+}
+
+.table-row-cell:selected {
+    -fx-background-color: #d6e7fa;
+}
+
+.table-row-cell:selected .text {
+    -fx-fill: #142d4e;
+}
+
+.panel-salida {
+    -fx-padding: 12;
+    -fx-background-color: white;
+}
+
+.ayuda {
+    -fx-font-size: 12px;
+    -fx-text-fill: #5d7188;
+}
+
+.consola {
+    -fx-font-family: "Consolas";
+    -fx-font-size: 12px;
+}
+
+.consola .content {
+    -fx-background-color: #f8fafc;
+}
+
+.estado {
+    -fx-padding: 12 22;
+    -fx-background-color: #e8eef5;
+}
+
+.split-pane {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.split-pane-divider {
+    -fx-padding: 0 2;
+    -fx-background-color: #dbe3ed;
+}
+
+.scroll-pane {
+    -fx-background-color: white;
+}
+

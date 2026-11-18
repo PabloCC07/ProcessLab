@@ -1,13 +1,107 @@
 <?xml version="1.0" encoding="UTF-8"?>
-
-<?import javafx.scene.control.Label?>
-<?import javafx.scene.layout.BorderPane?>
-
-<BorderPane xmlns:fx="http://javafx.com/fxml"
-            fx:controller="org.example.processlab.control.PrincipalController">
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.geometry.Insets?>
+<BorderPane xmlns:fx="http://javafx.com/fxml" fx:controller="org.example.processlab.control.PrincipalController"
+            stylesheets="@estilos.css" prefWidth="1250" prefHeight="850">
+    <top>
+        <HBox styleClass="cabecera" spacing="16" alignment="CENTER_LEFT">
+            <VBox spacing="3">
+                <Label text="ProcessLab" styleClass="titulo"/>
+                <Label text="Ejecución y seguimiento de procesos Java" styleClass="subtitulo"/>
+            </VBox>
+        </HBox>
+    </top>
 
     <center>
-        <Label text="Bienvenido a ProcessLab"/>
+        <SplitPane dividerPositions="0.31">
+            <ScrollPane fitToWidth="true" hbarPolicy="NEVER">
+                <VBox spacing="14" styleClass="formulario">
+                    <Label text="Configurar ejecución" styleClass="seccion"/>
+                    <Label text="Tarea"/>
+                    <ComboBox fx:id="tarea" maxWidth="Infinity"/>
+                    <HBox spacing="12">
+                        <VBox spacing="6" HBox.hgrow="ALWAYS">
+                            <Label text="Modo"/>
+                            <ComboBox fx:id="modo" maxWidth="Infinity"/>
+                        </VBox>
+                        <VBox spacing="6">
+                            <Label text="Instancias"/>
+                            <Spinner fx:id="instancias" prefWidth="85" editable="false"/>
+                        </VBox>
+                    </HBox>
+                    <VBox fx:id="primePanel" spacing="6">
+                        <Label text="Límite N"/>
+                        <TextField fx:id="limite" text="100000" promptText="Entero mayor o igual que 2"/>
+                    </VBox>
+                    <VBox fx:id="textPanel" spacing="6">
+                        <Label text="Palabra buscada"/>
+                        <TextField fx:id="palabra" promptText="Palabra cuyas apariciones se contarán"/>
+                        <Label text="Origen de entrada"/>
+                        <ComboBox fx:id="entrada" maxWidth="Infinity"/>
+                    </VBox>
+                    <VBox fx:id="textoPanel" spacing="6">
+                        <Label text="Texto de entrada"/>
+                        <TextArea fx:id="textoEntrada" prefRowCount="5" wrapText="true"
+                                  promptText="Escribe el texto para analizar"/>
+                    </VBox>
+                    <VBox fx:id="ficheroPanel" spacing="6">
+                        <Label text="Fichero de entrada"/>
+                        <HBox spacing="6">
+                            <TextField fx:id="ficheroEntrada" HBox.hgrow="ALWAYS"/>
+                            <Button text="Elegir…" onAction="#elegirEntrada"/>
+                        </HBox>
+                    </VBox>
+                    <Separator/>
+                    <Label text="Salidas" styleClass="seccion"/>
+                    <Label text="Salida estándar · stdout"/>
+                    <ComboBox fx:id="stdoutDestino" maxWidth="Infinity"/>
+                    <HBox spacing="6">
+                        <TextField fx:id="ficheroStdout" promptText="Fichero de destino" HBox.hgrow="ALWAYS"/>
+                        <Button text="Elegir…" onAction="#elegirStdout"/>
+                    </HBox>
+                    <Label text="Salida de errores · stderr"/>
+                    <ComboBox fx:id="stderrDestino" maxWidth="Infinity"/>
+                    <HBox spacing="6">
+                        <TextField fx:id="ficheroStderr" promptText="Fichero de destino" HBox.hgrow="ALWAYS"/>
+                        <Button text="Elegir…" onAction="#elegirStderr"/>
+                    </HBox>
+                    <Separator/>
+                    <Label text="Directorio de trabajo"/>
+                    <HBox spacing="6">
+                        <TextField fx:id="directorio" promptText="Directorio actual de ProcessLab" HBox.hgrow="ALWAYS"/>
+                        <Button text="Elegir…" onAction="#elegirDirectorio"/>
+                    </HBox>
+                    <Button fx:id="ejecutar" text="Ejecutar proceso" onAction="#ejecutar" maxWidth="Infinity"
+                            styleClass="primario"/>
+                </VBox>
+            </ScrollPane>
+            <VBox spacing="12" styleClass="resultados">
+                <HBox spacing="12" alignment="CENTER_LEFT">
+                    <Label text="Monitor de ejecuciones" styleClass="seccion" HBox.hgrow="ALWAYS"/>
+                    <Pane HBox.hgrow="ALWAYS"/>
+                    <Button fx:id="detener" text="Detener ejecución" onAction="#detener" disable="true"
+                            styleClass="detener"/>
+                </HBox>
+                <TableView fx:id="tabla" prefHeight="330" VBox.vgrow="ALWAYS"/>
+                <SplitPane dividerPositions="0.5" prefHeight="260" VBox.vgrow="ALWAYS">
+                    <VBox spacing="7" styleClass="panel-salida">
+                        <Label text="stdout" styleClass="seccion"/>
+                        <Label fx:id="stdoutInfo" text="Selecciona una ejecución" wrapText="true" styleClass="ayuda"/>
+                        <TextArea fx:id="stdout" editable="false" wrapText="true" VBox.vgrow="ALWAYS"
+                                  styleClass="consola"/>
+                    </VBox>
+                    <VBox spacing="7" styleClass="panel-salida">
+                        <Label text="stderr" styleClass="seccion"/>
+                        <Label fx:id="stderrInfo" text="Selecciona una ejecución" wrapText="true" styleClass="ayuda"/>
+                        <TextArea fx:id="stderr" editable="false" wrapText="true" VBox.vgrow="ALWAYS"
+                                  styleClass="consola"/>
+                    </VBox>
+                </SplitPane>
+            </VBox>
+        </SplitPane>
     </center>
-
+    <bottom>
+        <Label fx:id="estado" text="Preparado" wrapText="true" maxWidth="Infinity" styleClass="estado"/>
+    </bottom>
 </BorderPane>

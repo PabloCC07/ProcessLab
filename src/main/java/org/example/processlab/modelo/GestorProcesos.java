@@ -1,36 +1,28 @@
 package org.example.processlab.modelo;
 
-import java.io.File;
-import java.io.IOException;
+import java.io.*;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class GestorProcesos {
     private List<Ejecucion> ejecuciones;
     private long siguienteId;
+    private final Map<Long, ByteArrayOutputStream> capturasStdout = new HashMap<>();
+    private final Map<Long, ByteArrayOutputStream> capturasStderr = new HashMap<>();
 
     public GestorProcesos() {
         this.ejecuciones = new ArrayList<>();
         this.siguienteId = 1;
     }
 
-    public GestorProcesos(List<Ejecucion> ejecuciones, long siguienteId) {
-        this.ejecuciones = new ArrayList<>();
-        this.siguienteId = 1;
-    }
-
     public long getSiguienteId() {
         return siguienteId;
-    }
-
-    public void setSiguienteId(long siguienteId) {
-        this.siguienteId = siguienteId;
-    }
-
-    public void setEjecuciones(List<Ejecucion> ejecuciones) {
-        this.ejecuciones = ejecuciones;
     }
 
     /**
@@ -54,13 +46,39 @@ public class GestorProcesos {
     }
 
     /**
-     * Método que valida la configuración de los atributos de la clase ConfiguracionEjecucion
-     * llamándo a otros dos métodos auxiliares
-     *
+     * Comprueba si dos rutas representan el mismo fichero, aunque estén escritas de forma diferente. Si alguna es nula, devuelve falso.
+     * Si falla la comprobación, lanza una excepción con el motivo.
+     * @param primero
+     * @param segundo
+     * @return devuelve true o false en función de si dos rutas representan el mismo fichero o no
+     */
+    private boolean mismoFichero(File primero, File segundo) {
+
+        if (primero == null || segundo == null)
+            return false;
+
+        try {
+            if (primero.exists() && segundo.exists())
+                return Files.isSameFile(primero.toPath(), segundo.toPath());
+
+            return primero.getCanonicalFile().equals(segundo.getCanonicalFile());
+
+        } catch (IOException e) {
+            throw new IllegalArgumentException("No se pudo comprobar si las rutas corresponden al mismo fichero", e);
+        }
+    }
+
+    /**
+     * Comprueba los argumentos, el directorio y los ficheros necesarios para ejecutar la tarea. Rechaza los modos pendientes de
+     * implementar y utiliza mismoFichero() para impedir que una salida sobrescriba la entrada o comparta destino con la otra salida.
      * @param configuracion
      */
     private void validarConfiguracion(ConfiguracionEjecucion configuracion) {
         comprobarNullConfiguracion(configuracion);
+
+        if (configuracion.getModo() != ModoEjecucion.INDIVIDUAL || configuracion.getNumeroProcesos() != 1)
+            throw new UnsupportedOperationException("Este lanzamiento solo admite una ejecución individual");
+
 
         // Guarda la carpeta de trabajo elegida por el usuario
         File directorio = configuracion.getDirectorioTrabajo();
@@ -73,18 +91,38 @@ public class GestorProcesos {
         if (!directorio.isDirectory())
             throw new IllegalArgumentException("El directorio de trabajo no es válido");
 
-        // Variable para guardar el fichero de entrada si hay que comprobarlo
         File entrada = null;
 
-        // Si la tarea de la configuración es TEST_ANALYZER y el origen de entrada es un fichero
-        if (configuracion.getTarea() == TipoTarea.TEXT_ANALYZER && configuracion.getOrigenEntrada() == OrigenEntrada.FICHERO) {
-            // Obtiene el fichero elegido, resuelve su ruta respecto al directorio de trabajo y lo guarda en una variable
-            entrada = resolverFichero(configuracion.getFicheroEntrada(), directorio);
+        if (configuracion.getTarea() == TipoTarea.TEXT_ANALYZER) {
+            List<String> argumentos = configuracion.getArgumentos();
 
-            // Si alguna de estas condiciones se cumple salta una excepción
-            if (entrada == null || !entrada.isFile() || !entrada.canRead()) {
+            if (argumentos.size() < 1 || argumentos.size() > 2)
+                throw new IllegalArgumentException("TextAnalyzer necesita la palabra buscada o el fichero y la palabra buscada");
+
+
+            String palabraBuscada = argumentos.get(argumentos.size() - 1);
+
+            if (palabraBuscada.isBlank())
+                throw new IllegalArgumentException("La palabra buscada no puede estar vacía");
+
+
+            if (argumentos.size() == 2) {
+                if (configuracion.getOrigenEntrada() == OrigenEntrada.FICHERO)
+                    throw new IllegalArgumentException("Selecciona una sola modalidad de fichero: por argumento o redirigido a stdin");
+
+
+                entrada = resolverFichero(new File(argumentos.get(0)), directorio);
+
+            } else if (configuracion.getOrigenEntrada() == OrigenEntrada.FICHERO)
+                entrada = resolverFichero(configuracion.getFicheroEntrada(), directorio);
+
+
+            if (entrada != null && (!entrada.isFile() || !entrada.canRead()))
                 throw new IllegalArgumentException("Selecciona un fichero de entrada legible");
-            }
+
+
+            if (argumentos.size() == 1 && configuracion.getOrigenEntrada() == OrigenEntrada.FICHERO && entrada == null)
+                throw new IllegalArgumentException("Selecciona un fichero de entrada");
         }
 
         /*
@@ -94,12 +132,10 @@ public class GestorProcesos {
         File stdout = validarSalida(configuracion.getDestinoStdout(), configuracion.getFicheroStdout(), directorio, "stdout");
         File stderr = validarSalida(configuracion.getDestinoStderr(), configuracion.getFicheroStderr(), directorio, "stderr");
 
-        // Si la salida y error el mismo fichero lanzamos una excepción
-        if (stdout != null && stdout.equals(stderr))
+        if (mismoFichero(stdout, stderr))
             throw new IllegalArgumentException("stdout y stderr deben usar ficheros distintos");
 
-        // Si el fichero de entrada se usa como salida lanzamos una expeción
-        if (entrada != null && (entrada.equals(stdout) || entrada.equals(stderr)))
+        if (mismoFichero(entrada, stdout) || mismoFichero(entrada, stderr))
             throw new IllegalArgumentException("El fichero de entrada no puede usarse como salida");
     }
 
@@ -139,7 +175,6 @@ public class GestorProcesos {
                 throw new IllegalArgumentException("El fichero de " + canal + " no es escribible");
 
         } else {
-
             /*
             Si es un objeto File y se puede escribir guarda su carpeta
              */
@@ -244,6 +279,9 @@ public class GestorProcesos {
 
             List<String> comando = new ArrayList<>();
             comando.add(ejecutableJava);
+            comando.add("-Dfile.encoding=UTF-8");
+            comando.add("-Dstdout.encoding=UTF-8");
+            comando.add("-Dstderr.encoding=UTF-8");
             comando.add("-cp");
             comando.add(rutaClases);
             comando.add(clasePrincipal);
@@ -283,14 +321,10 @@ public class GestorProcesos {
     }
 
     /**
-     * Intenta arrancar el programa elegido y devuelve el registro de ese intento. Primero valida la configuración con prepararComando(),
-     * si ese paso funciona crea un registro Ejecucion en estado PENDIENTE y lo añade al historial. Después lanza el proceso con start(),
-     * si Java arranca el proceso, registrarIncicio() guarda el proceso y su PID y mara el registro como EJECUTANDO. Si el arranque falla
-     * registrarErrorArranque() guarda el motivo y marca el registro como ERROR. Devuelve la Ejecucion para que el controlador la muestre
-     * en el monitor.
-     *
+     * Prepara el comando, crea el registro y arranca el proceso. Después envía la entrada cuando corresponde.
+     * Guarda los fallos de arranque o comunicación y, si falla el envío, solicita terminar el proceso.
      * @param configuracion
-     * @return devuelve el registro del intento de arranque
+     * @return Devuelve el registro para su seguimiento.
      */
     public Ejecucion lanzar(ConfiguracionEjecucion configuracion) {
         ProcessBuilder pb = prepararComando(configuracion);
@@ -301,25 +335,156 @@ public class GestorProcesos {
             ejecucion.registrarInicio(proceso);
 
         } catch (IOException e) {
-            ejecucion.registrarErrorArranque(e.getMessage());
+            ejecucion.registrarErrorArranque("No se pudo iniciar el proceso: " + e);
+            return ejecucion;
         }
+
+        try {
+            enviarEntrada(ejecucion);
+
+        } catch (IllegalStateException e) {
+            ejecucion.registrarErrorComunicacion("Falló el envío de entrada: " + e);
+
+            ejecucion.getProceso().destroy();
+        }
+
         return ejecucion;
     }
 
     /**
-     * recibe una ejecución y revisa si su proceso ha terminado. Si la ejecución está en curso o se ha solicitado detenerla y el proceso ya ha acabado,
-     * obtiene su código de salida y llama a registrarFin() para actualizar el registro. Si el proceso sigue activo, el método devuelve el control de inmediato.
+     * Envía el texto configurado a la entrada estándar de TextAnalyzer, usando UTF-8, cuando recibe un único argumento y el origen es texto.
+     * Después cierra el canal para indicar que terminó el envío. Si falla, lanza una excepción.
      * @param ejecucion
      */
-    public void comprobarFin(Ejecucion ejecucion) {
-        if (ejecucion.getEstado() == EstadoEjecucion.EJECUTANDO || ejecucion.getEstado() == EstadoEjecucion.DETENCION_SOLICITADA) {
-            if (ejecucion.getProceso().isAlive()) {
-                return;
-            }
+    private void enviarEntrada(Ejecucion ejecucion) {
+        ConfiguracionEjecucion configuracion = ejecucion.getConfiguracion();
 
-            ejecucion.registrarFin(ejecucion.getProceso().exitValue());
+        if (configuracion.getTarea() == TipoTarea.TEXT_ANALYZER
+                && configuracion.getOrigenEntrada() == OrigenEntrada.TEXTO
+                && configuracion.getArgumentos().size() == 1) {
+
+            try (OutputStream entrada = ejecucion.getProceso().getOutputStream()) {
+                byte[] texto = configuracion.getTextoEntrada()
+                        .getBytes(StandardCharsets.UTF_8);
+
+                entrada.write(texto);
+
+            } catch (IOException e) {
+                throw new IllegalStateException("No se pudo enviar el texto al proceso", e);
+            }
         }
     }
 
-    // TODO: método solicitarDetencion()
+    /**
+     * Recoge los bytes disponibles de stdout o stderr y los acumula en memoria. Cuando el proceso termina, lee lo restante y cierra el canal.
+     * Si ocurre un error, guarda el motivo en la ejecución.
+     * @param ejecucion
+     * @param canal
+     * @param captura
+     * @param terminado
+     * @param nombreCanal
+     */
+    private void recogerSalida(Ejecucion ejecucion, InputStream canal, ByteArrayOutputStream captura, boolean terminado, String nombreCanal) {
+
+        try {
+
+            if (terminado) {
+                try (InputStream salida = canal) {
+                    salida.transferTo(captura);
+                }
+
+            } else {
+                int disponibles = Math.min(canal.available(), 8192);
+
+                if (disponibles > 0) {
+                    byte[] bloque = new byte[disponibles];
+                    int leidos = canal.read(bloque);
+
+                    if (leidos > 0)
+                        captura.write(bloque, 0, leidos);
+                }
+            }
+
+        } catch (IOException e) {
+            ejecucion.registrarErrorComunicacion("No se pudo recoger " + nombreCanal + ": " + e);
+        }
+    }
+
+    /**
+     * Recoge las salidas configuradas como captura y comprueba si el proceso terminó. Al finalizar, guarda los textos en UTF-8,
+     * obtiene el código de salida mediante waitFor(), actualiza el registro y elimina los buffers de captura.
+     * @param ejecucion
+     */
+    public void comprobarFin(Ejecucion ejecucion) {
+
+        if (ejecucion.getEstado() != EstadoEjecucion.EJECUTANDO && ejecucion.getEstado() != EstadoEjecucion.DETENCION_SOLICITADA)
+            return;
+
+        Process proceso = ejecucion.getProceso();
+        ConfiguracionEjecucion configuracion = ejecucion.getConfiguracion();
+        long id = ejecucion.getId();
+        boolean terminado = !proceso.isAlive();
+
+        if (configuracion.getDestinoStdout() == DestinoSalida.CAPTURAR) {
+            ByteArrayOutputStream captura = capturasStdout.get(id);
+
+            if (captura == null) {
+                captura = new ByteArrayOutputStream();
+                capturasStdout.put(id, captura);
+            }
+
+            recogerSalida(ejecucion, proceso.getInputStream(), captura, terminado, "stdout");
+
+            if (terminado)
+                ejecucion.setStdout(captura.toString(StandardCharsets.UTF_8));
+        }
+
+        if (configuracion.getDestinoStderr() == DestinoSalida.CAPTURAR) {
+            ByteArrayOutputStream captura = capturasStderr.get(id);
+
+            if (captura == null) {
+                captura = new ByteArrayOutputStream();
+                capturasStderr.put(id, captura);
+            }
+
+            recogerSalida(ejecucion, proceso.getErrorStream(), captura, terminado, "stderr");
+
+            if (terminado)
+                ejecucion.setStderr(captura.toString(StandardCharsets.UTF_8));
+        }
+
+        if (terminado) {
+            try {
+                int codigoSalida = proceso.waitFor();
+                ejecucion.registrarFin(codigoSalida);
+
+                capturasStdout.remove(id);
+                capturasStderr.remove(id);
+
+            } catch (InterruptedException e) {
+                throw new IllegalStateException("Se interrumpió la comprobación del proceso " + id, e);
+            }
+        }
+    }
+
+    /**
+     * Recibe una ejecución y, si está en estado EJECUTANDO, comprueba si su proceso sigue vivo.
+     * Si ya terminó, actualiza el registro mediante comprobarFin(). Si continúa activo, registra la
+     * petición de detención y llama a destroy() para solicitar que termine.
+     *
+     * @param ejecucion
+     */
+    public void solicitarDetencion(Ejecucion ejecucion) {
+
+        if (ejecucion.getEstado() == EstadoEjecucion.EJECUTANDO) {
+            if (!ejecucion.getProceso().isAlive())
+                comprobarFin(ejecucion);
+
+            else {
+                ejecucion.registrarSolicitudDetencion();
+                ejecucion.getProceso().destroy();
+            }
+        }
+
+    }
 }
