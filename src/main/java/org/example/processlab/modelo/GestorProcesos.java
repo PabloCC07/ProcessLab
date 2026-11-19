@@ -13,6 +13,8 @@ import java.util.Map;
 public class GestorProcesos {
     private List<Ejecucion> ejecuciones;
     private long siguienteId;
+    private final Map<Long, ByteArrayInputStream> entradasPendientes = new HashMap<>();
+    private final List<GrupoEjecuciones> grupos = new ArrayList<>();
     private final Map<Long, ByteArrayOutputStream> capturasStdout = new HashMap<>();
     private final Map<Long, ByteArrayOutputStream> capturasStderr = new HashMap<>();
 
@@ -36,7 +38,7 @@ public class GestorProcesos {
     }
 
     /**
-     * Método reusable que comprueba si ConfiguracionEjecucion es nulo
+     * Comprueba si ConfiguracionEjecucion es nulo
      *
      * @param configuracion
      */
@@ -48,6 +50,7 @@ public class GestorProcesos {
     /**
      * Comprueba si dos rutas representan el mismo fichero, aunque estén escritas de forma diferente. Si alguna es nula, devuelve falso.
      * Si falla la comprobación, lanza una excepción con el motivo.
+     *
      * @param primero
      * @param segundo
      * @return devuelve true o false en función de si dos rutas representan el mismo fichero o no
@@ -71,6 +74,7 @@ public class GestorProcesos {
     /**
      * Comprueba los argumentos, el directorio y los ficheros necesarios para ejecutar la tarea. Rechaza los modos pendientes de
      * implementar y utiliza mismoFichero() para impedir que una salida sobrescriba la entrada o comparta destino con la otra salida.
+     *
      * @param configuracion
      */
     private void validarConfiguracion(ConfiguracionEjecucion configuracion) {
@@ -99,34 +103,28 @@ public class GestorProcesos {
             if (argumentos.size() < 1 || argumentos.size() > 2)
                 throw new IllegalArgumentException("TextAnalyzer necesita la palabra buscada o el fichero y la palabra buscada");
 
-
             String palabraBuscada = argumentos.get(argumentos.size() - 1);
 
             if (palabraBuscada.isBlank())
                 throw new IllegalArgumentException("La palabra buscada no puede estar vacía");
 
-
             if (argumentos.size() == 2) {
                 if (configuracion.getOrigenEntrada() == OrigenEntrada.FICHERO)
                     throw new IllegalArgumentException("Selecciona una sola modalidad de fichero: por argumento o redirigido a stdin");
 
-
-                entrada = resolverFichero(new File(argumentos.get(0)), directorio);
-
+                entrada = resolverFichero(new File(argumentos.getFirst()), directorio);
             } else if (configuracion.getOrigenEntrada() == OrigenEntrada.FICHERO)
                 entrada = resolverFichero(configuracion.getFicheroEntrada(), directorio);
 
-
             if (entrada != null && (!entrada.isFile() || !entrada.canRead()))
                 throw new IllegalArgumentException("Selecciona un fichero de entrada legible");
-
 
             if (argumentos.size() == 1 && configuracion.getOrigenEntrada() == OrigenEntrada.FICHERO && entrada == null)
                 throw new IllegalArgumentException("Selecciona un fichero de entrada");
         }
 
         /*
-        Comprobamos con validarSalida() si es posible guardar la salida y el erroren un fichero.
+        Comprobamos con validarSalida() si es posible guardar la salida y el error en un fichero.
         Si es posible lo guardamos en un objeto file
          */
         File stdout = validarSalida(configuracion.getDestinoStdout(), configuracion.getFicheroStdout(), directorio, "stdout");
@@ -140,7 +138,7 @@ public class GestorProcesos {
     }
 
     /**
-     * Método que comprueba si podemos usar el fichero elegido para guardar la salida de un proces,
+     * Comprueba si podemos usar el fichero elegido para guardar la salida de un proceso,
      * que incluye stdout y stderr
      *
      * @param destino
@@ -175,9 +173,7 @@ public class GestorProcesos {
                 throw new IllegalArgumentException("El fichero de " + canal + " no es escribible");
 
         } else {
-            /*
-            Si es un objeto File y se puede escribir guarda su carpeta
-             */
+            // Si es un objeto File y se puede escribir guarda su carpeta
             File carpeta = salida.getParentFile();
 
             /*
@@ -192,7 +188,7 @@ public class GestorProcesos {
     }
 
     /**
-     * Método que recibe un fichero de trabajo y un directorio de trabajo, comprueba que haya un fichero
+     * Recibe un fichero de trabajo y un directorio de trabajo, comprueba que haya un fichero
      * seleccionado y devuelve la ruta de trabajo completa que apunta al fichero, pero no lo crea
      *
      * @param fichero
@@ -210,11 +206,11 @@ public class GestorProcesos {
     }
 
     /**
-     * Método que recibe un objeto ConfiguracionEjecucion con los atributos asignados a través del
+     * Recibe un objeto ConfiguracionEjecucion con los atributos asignados a través del
      * constructor que genera una copia y devuelve una Ejecucion en base a esa configuración después
      * de comprobar que la configuración no es nula
      *
-     * @param configuracion que recibe el método
+     * @param configuracion
      * @return devuelve un objeto Ejecucion listo para ejecutarse
      */
     public Ejecucion prepararRegistro(ConfiguracionEjecucion configuracion) {
@@ -238,6 +234,13 @@ public class GestorProcesos {
         return ejecucion;
     }
 
+    /**
+     * Recibe el tipo de tarea que se va a ejecutar y devuelve su ruta. En caso de
+     * PIPELINE lanza una excepción, ya que requiere preparar dos programas.
+     *
+     * @param tarea
+     * @return devuelve la ruta de la tarea que se va a ejecutar
+     */
     private String seleccionarClasePrincipal(TipoTarea tarea) {
         if (tarea == null)
             throw new IllegalArgumentException("La configuración no puede ser nula");
@@ -323,6 +326,7 @@ public class GestorProcesos {
     /**
      * Prepara el comando, crea el registro y arranca el proceso. Después envía la entrada cuando corresponde.
      * Guarda los fallos de arranque o comunicación y, si falla el envío, solicita terminar el proceso.
+     *
      * @param configuracion
      * @return Devuelve el registro para su seguimiento.
      */
@@ -352,8 +356,9 @@ public class GestorProcesos {
     }
 
     /**
-     * Envía el texto configurado a la entrada estándar de TextAnalyzer, usando UTF-8, cuando recibe un único argumento y el origen es texto.
-     * Después cierra el canal para indicar que terminó el envío. Si falla, lanza una excepción.
+     * Prepara los bytes UTF-8 del texto para enviarlos por bloques desde actualizar().
+     * El monitor enviará los bloques y cerrará el canal al terminar.
+     *
      * @param ejecucion
      */
     private void enviarEntrada(Ejecucion ejecucion) {
@@ -363,21 +368,41 @@ public class GestorProcesos {
                 && configuracion.getOrigenEntrada() == OrigenEntrada.TEXTO
                 && configuracion.getArgumentos().size() == 1) {
 
-            try (OutputStream entrada = ejecucion.getProceso().getOutputStream()) {
-                byte[] texto = configuracion.getTextoEntrada()
-                        .getBytes(StandardCharsets.UTF_8);
+            entradasPendientes.put(ejecucion.getId(),
+                    new ByteArrayInputStream(configuracion.getTextoEntrada().getBytes(StandardCharsets.UTF_8)));
+        }
+    }
 
-                entrada.write(texto);
+    private void avanzarEntrada(Ejecucion ejecucion) {
+        ByteArrayInputStream texto = entradasPendientes.get(ejecucion.getId());
 
-            } catch (IOException e) {
-                throw new IllegalStateException("No se pudo enviar el texto al proceso", e);
+        if (texto == null)
+            return;
+
+        try {
+            OutputStream canal = ejecucion.getProceso().getOutputStream();
+            byte[] bloque = texto.readNBytes(4096);
+
+            if (bloque.length > 0)
+                canal.write(bloque);
+
+            if (texto.available() == 0) {
+                canal.close();
+                entradasPendientes.remove(ejecucion.getId());
             }
+
+        } catch (IOException e) {
+            entradasPendientes.remove(ejecucion.getId());
+            ejecucion.registrarErrorComunicacion("Falló el envío de entrada: " + e);
+            ejecucion.getProceso().destroy();
         }
     }
 
     /**
-     * Recoge los bytes disponibles de stdout o stderr y los acumula en memoria. Cuando el proceso termina, lee lo restante y cierra el canal.
+     * Recoge los bytes disponibles de stdout o stderr y los acumula en memoria.
+     * Cuando el proceso termina, lee lo restante y cierra el canal.
      * Si ocurre un error, guarda el motivo en la ejecución.
+     *
      * @param ejecucion
      * @param canal
      * @param captura
@@ -413,6 +438,7 @@ public class GestorProcesos {
     /**
      * Recoge las salidas configuradas como captura y comprueba si el proceso terminó. Al finalizar, guarda los textos en UTF-8,
      * obtiene el código de salida mediante waitFor(), actualiza el registro y elimina los buffers de captura.
+     *
      * @param ejecucion
      */
     public void comprobarFin(Ejecucion ejecucion) {
@@ -424,6 +450,12 @@ public class GestorProcesos {
         ConfiguracionEjecucion configuracion = ejecucion.getConfiguracion();
         long id = ejecucion.getId();
         boolean terminado = !proceso.isAlive();
+
+        if (terminado)
+            entradasPendientes.remove(id);
+
+        else if (ejecucion.getEstado() == EstadoEjecucion.EJECUTANDO)
+            avanzarEntrada(ejecucion);
 
         if (configuracion.getDestinoStdout() == DestinoSalida.CAPTURAR) {
             ByteArrayOutputStream captura = capturasStdout.get(id);
@@ -485,6 +517,213 @@ public class GestorProcesos {
                 ejecucion.getProceso().destroy();
             }
         }
+    }
 
+    public List<GrupoEjecuciones> getGroups() {
+        return new ArrayList<>(grupos);
+    }
+
+    private File destinoInstancia(File fichero, int indice) {
+        if (fichero == null)
+            return null;
+
+        return new File(fichero.getPath() + ".proceso-" + indice);
+    }
+
+    public GrupoEjecuciones lanzarGrupo(ConfiguracionEjecucion configuracion) {
+        comprobarNullConfiguracion(configuracion);
+
+        if (configuracion.getTarea() != TipoTarea.PRIME_BENCHMARK)
+            throw new IllegalArgumentException("Las pruebas múltiples utilizan PrimeBenchmark");
+
+        if (configuracion.getNumeroProcesos() > 100)
+            throw new IllegalArgumentException("La prueba admite como máximo 100 procesos");
+
+        List<ConfiguracionEjecucion> configuraciones = new ArrayList<>();
+        List<ProcessBuilder> comandos = new ArrayList<>();
+
+        for (int i = 1; i <= configuracion.getNumeroProcesos(); i++) {
+            ConfiguracionEjecucion copia = new ConfiguracionEjecucion(configuracion);
+
+            if (configuracion.getNumeroProcesos() > 1) {
+                copia.setFicheroStdout(destinoInstancia(copia.getFicheroStdout(), i));
+                copia.setFicheroStderr(destinoInstancia(copia.getFicheroStderr(), i));
+            }
+
+            ConfiguracionEjecucion simple = new ConfiguracionEjecucion(copia);
+            simple.setModo(ModoEjecucion.INDIVIDUAL);
+            comandos.add(prepararComando(simple));
+            configuraciones.add(copia);
+        }
+
+        GrupoEjecuciones grupo = new GrupoEjecuciones(grupos.size() + 1, configuracion.getModo(), false,
+                configuracion.getArgumentos().toString());
+
+        for (ConfiguracionEjecucion c : configuraciones)
+            grupo.ejecuciones.add(prepararRegistro(c));
+
+        grupo.comandos.addAll(comandos);
+        grupos.add(grupo);
+        return grupo;
+    }
+
+    public GrupoEjecuciones lanzarPipeline(ConfiguracionEjecucion base, String palabraBuscada) {
+
+        if (palabraBuscada == null || palabraBuscada.isBlank())
+            throw new IllegalArgumentException("Introduce la palabra buscada");
+
+        ConfiguracionEjecucion primero = new ConfiguracionEjecucion(base);
+        primero.setTarea(TipoTarea.PRIME_BENCHMARK);
+        primero.setModo(ModoEjecucion.INDIVIDUAL);
+        primero.setDestinoStdout(DestinoSalida.DESCARTAR);
+        primero.setFicheroStderr(destinoInstancia(base.getFicheroStderr(), 1));
+
+        ConfiguracionEjecucion segundo = new ConfiguracionEjecucion(base);
+        segundo.setTarea(TipoTarea.TEXT_ANALYZER);
+        segundo.setModo(ModoEjecucion.INDIVIDUAL);
+        segundo.setArgumentos(List.of(palabraBuscada));
+        segundo.setOrigenEntrada(OrigenEntrada.TEXTO);
+        segundo.setTextoEntrada("");
+        segundo.setFicheroStderr(destinoInstancia(base.getFicheroStderr(), 2));
+
+        ProcessBuilder productor = prepararComando(primero);
+        ProcessBuilder consumidor = prepararComando(segundo);
+        productor.redirectOutput(ProcessBuilder.Redirect.PIPE);
+        consumidor.redirectInput(ProcessBuilder.Redirect.PIPE);
+
+        // Ambos procesos pueden escribir simultáneamente sus ficheros.
+        File directorio = base.getDirectorioTrabajo();
+
+        if (directorio == null)
+            directorio = new File(System.getProperty("user.dir"));
+
+        File errorPrimero = validarSalida(primero.getDestinoStderr(),
+                primero.getFicheroStderr(), directorio, "stderr de PrimeBenchmark");
+        File errorSegundo = validarSalida(segundo.getDestinoStderr(),
+                segundo.getFicheroStderr(), directorio, "stderr de TextAnalyzer");
+        File salida = validarSalida(segundo.getDestinoStdout(),
+                segundo.getFicheroStdout(), directorio, "stdout de TextAnalyzer");
+
+        if (mismoFichero(errorPrimero, errorSegundo)
+                || mismoFichero(salida, errorPrimero)
+                || mismoFichero(salida, errorSegundo))
+            throw new IllegalArgumentException("Los procesos necesitan destinos de salida distintos");
+
+        GrupoEjecuciones grupo = new GrupoEjecuciones(grupos.size() + 1,
+                ModoEjecucion.INDIVIDUAL, true, base.getArgumentos().toString());
+
+        grupo.ejecuciones.add(prepararRegistro(primero));
+        grupo.ejecuciones.add(prepararRegistro(segundo));
+        grupo.comandos.add(productor);
+        grupo.comandos.add(consumidor);
+        grupos.add(grupo);
+        return grupo;
+    }
+
+    private boolean activa(Ejecucion e) {
+        return e.getEstado() == EstadoEjecucion.EJECUTANDO
+                || e.getEstado() == EstadoEjecucion.DETENCION_SOLICITADA;
+    }
+
+    private void iniciarRegistro(Ejecucion e, ProcessBuilder comando) {
+
+        try {
+            e.registrarInicio(comando.start());
+            enviarEntrada(e);
+
+        } catch (IOException fallo) {
+            e.registrarErrorArranque("No se pudo iniciar el proceso: " + fallo);
+        }
+    }
+
+    public void actualizar() {
+        // Solo revisa procesos activos; las filas pendientes se arrancan después.
+        for (Ejecucion e : getEjecuciones())
+            if (activa(e))
+                comprobarFin(e);
+
+        for (GrupoEjecuciones grupo : grupos) {
+            if (grupo.finNanos != null)
+                continue;
+
+            if (grupo.inicioNanos == null)
+                grupo.inicioNanos = System.nanoTime();
+
+            if (grupo.pipeline && grupo.siguiente == 0) {
+                try {
+                    List<Process> procesos = ProcessBuilder.startPipeline(grupo.comandos);
+
+                    for (int i = 0; i < procesos.size(); i++)
+                        grupo.ejecuciones.get(i).registrarInicio(procesos.get(i));
+
+                } catch (IOException fallo) {
+                    for (Ejecucion e : grupo.ejecuciones)
+                        e.registrarErrorArranque("No se pudo iniciar el pipeline: " + fallo);
+                }
+
+                grupo.siguiente = grupo.ejecuciones.size();
+
+            } else if (!grupo.pipeline) {
+                boolean ejecutando = false;
+
+                for (Ejecucion e : grupo.ejecuciones)
+                    if (activa(e))
+                        ejecutando = true;
+
+                int cupo = grupo.modo == ModoEjecucion.PARALELO ? 4 : 1;
+                if (grupo.modo != ModoEjecucion.PARALELO && ejecutando)
+                    cupo = 0;
+
+                while (cupo > 0 && grupo.siguiente < grupo.ejecuciones.size()) {
+                    int indice = grupo.siguiente++;
+                    iniciarRegistro(grupo.ejecuciones.get(indice), grupo.comandos.get(indice));
+                    cupo--;
+                }
+            }
+
+            boolean completa = true;
+            for (Ejecucion e : grupo.ejecuciones)
+                if (activa(e) || e.getEstado() == EstadoEjecucion.PENDIENTE)
+                    completa = false;
+
+            if (completa)
+                grupo.finNanos = System.nanoTime();
+        }
+    }
+
+    public boolean esProductorPipeline(Ejecucion ejecucion) {
+        for (GrupoEjecuciones grupo : grupos)
+            if (grupo.pipeline && grupo.ejecuciones.get(0) == ejecucion)
+                return true;
+
+        return false;
+    }
+
+    public boolean hayEjecucionesPendientes() {
+        for (Ejecucion ejecucion : ejecuciones) {
+            if (ejecucion.getEstado() == EstadoEjecucion.PENDIENTE
+                    || activa(ejecucion)) {
+                return true;
+            }
+        }
+        for (GrupoEjecuciones grupo : grupos) {
+            if (grupo.finNanos == null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void limpiarHistorial() {
+        if (hayEjecucionesPendientes()) {
+            throw new IllegalStateException(
+                    "Espera a que terminen las ejecuciones antes de limpiar el historial."
+            );
+        }
+        ejecuciones.clear();
+        grupos.clear();
+        entradasPendientes.clear();
+        capturasStdout.clear();
+        capturasStderr.clear();
     }
 }

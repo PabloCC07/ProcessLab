@@ -17,6 +17,8 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.function.Function;
 
 public class PrincipalController {
@@ -27,11 +29,14 @@ public class PrincipalController {
     @FXML private VBox primePanel, textPanel, textoPanel, ficheroPanel;
     @FXML private TableView<Ejecucion> tabla;
     @FXML private Label estado, stdoutInfo, stderrInfo;
-    @FXML private Button ejecutar, detener;
+    @FXML private Button ejecutar, detener, limpiar;
     private final GestorProcesos gestor = new GestorProcesos();
     private final DateTimeFormatter hora = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
             .withZone(ZoneId.systemDefault());
     private Timeline monitor;
+    private final Tooltip ayudaDetener = new Tooltip();
+    private final Map<Long, EstadoEjecucion> estadosMostrados = new HashMap<>();
+    private final TableView<GrupoEjecuciones> pruebas = new TableView<>();
 
     @FXML
     private void initialize() {
@@ -63,7 +68,9 @@ public class PrincipalController {
         stdoutDestino.valueProperty().addListener((o, a, b) -> actualizarFormulario());
         stderrDestino.valueProperty().addListener((o, a, b) -> actualizarFormulario());
         actualizarFormulario();
-        monitor = new Timeline(new KeyFrame(Duration.millis(150), e -> actualizarMonitor()));
+        prepararTablaPruebas();
+        detener.setTooltip(ayudaDetener);
+        monitor = new Timeline(new KeyFrame(Duration.millis(20), e -> actualizarMonitor()));
         monitor.setCycleCount(Timeline.INDEFINITE);
         tabla.sceneProperty().addListener((o, anterior, actual) -> {
             if (actual == null) monitor.stop();
@@ -88,20 +95,21 @@ public class PrincipalController {
     private void actualizarFormulario() {
         boolean prime = "PrimeBenchmark".equals(tarea.getValue());
         boolean pipeline = "Pipeline".equals(tarea.getValue());
+        modo.setDisable(!prime);
+        if (!prime) modo.getSelectionModel().selectFirst();
         boolean individual = "Individual".equals(modo.getValue());
         visible(primePanel, prime || pipeline);
         visible(textPanel, !prime);
         entrada.setDisable(pipeline);
         visible(textoPanel, !prime && !pipeline && "Texto".equals(entrada.getValue()));
         visible(ficheroPanel, !prime && !pipeline && !"Texto".equals(entrada.getValue()));
-        instancias.setDisable(individual);
-        if (individual) instancias.getValueFactory().setValue(1);
+        instancias.setDisable(individual || !prime);
+        if (individual || !prime) instancias.getValueFactory().setValue(1);
         ficheroStdout.setDisable(!"Fichero".equals(stdoutDestino.getValue()));
         ficheroStderr.setDisable(!"Fichero".equals(stderrDestino.getValue()));
-        ejecutar.setDisable(pipeline || !individual);
-        estado.setText(pipeline || !individual
-                ? "Esta modalidad está pendiente de implementación."
-                : "Preparado para una ejecución individual.");
+        ejecutar.setDisable(false);
+        estado.setText(pipeline ? "PrimeBenchmark → TextAnalyzer. Dos procesos por pipeline."
+                : "Preparado. Las pruebas múltiples generan una fila por proceso.");
     }
 
     private File archivo(TextField campo) {
@@ -118,7 +126,7 @@ public class PrincipalController {
 
     private ConfiguracionEjecucion configuracion() {
         ConfiguracionEjecucion c = new ConfiguracionEjecucion();
-        boolean prime = "PrimeBenchmark".equals(tarea.getValue());
+        boolean prime = !"TextAnalyzer".equals(tarea.getValue());
         c.setTarea(prime ? TipoTarea.PRIME_BENCHMARK : TipoTarea.TEXT_ANALYZER);
         if (prime) {
             int n;
@@ -140,6 +148,14 @@ public class PrincipalController {
             }
             c.setTextoEntrada(textoEntrada.getText());
         }
+        if ("PrimeBenchmark".equals(tarea.getValue())) {
+            c.setModo(switch (modo.getValue()) {
+                case "Secuencial" -> ModoEjecucion.SECUENCIAL;
+                case "Paralelo" -> ModoEjecucion.PARALELO;
+                default -> ModoEjecucion.INDIVIDUAL;
+            });
+            c.setNumeroProcesos(instancias.getValue());
+        }
         c.setDestinoStdout(destino(stdoutDestino));
         c.setDestinoStderr(destino(stderrDestino));
         c.setFicheroStdout(archivo(ficheroStdout));
@@ -150,11 +166,22 @@ public class PrincipalController {
 
     @FXML private void ejecutar() {
         try {
-            Ejecucion e = gestor.lanzar(configuracion());
+            ConfiguracionEjecucion c = configuracion();
+            Ejecucion seleccion;
+            if ("Pipeline".equals(tarea.getValue())) {
+                GrupoEjecuciones grupo = gestor.lanzarPipeline(c, palabra.getText().trim());
+                seleccion = grupo.getEjecuciones().get(1);
+            } else if (c.getTarea() == TipoTarea.PRIME_BENCHMARK) {
+                GrupoEjecuciones grupo = gestor.lanzarGrupo(c);
+                seleccion = grupo.getEjecuciones().get(0);
+            } else {
+                seleccion = gestor.lanzar(c);
+            }
             tabla.getItems().setAll(gestor.getEjecuciones());
-            tabla.getSelectionModel().select(e);
-            estado.setText(e.getEstado() == EstadoEjecucion.ERROR
-                    ? e.getMensajeError() : "Proceso iniciado. PID " + e.getPid());
+            limpiar.setDisable(gestor.hayEjecucionesPendientes());
+            pruebas.getItems().setAll(gestor.getGroups());
+            tabla.getSelectionModel().select(seleccion);
+            estado.setText(seleccion.getEstado() == EstadoEjecucion.ERROR ? seleccion.getMensajeError() : "Ejecución registrada. Selecciona una fila para consultar sus resultados.");
         } catch (RuntimeException e) { error(e); }
     }
 
@@ -165,22 +192,37 @@ public class PrincipalController {
             gestor.solicitarDetencion(seleccionada);
             tabla.refresh();
             mostrarSeleccion();
-            estado.setText("Solicitud de detención registrada.");
+            estado.setText(seleccionada.getEstado() == EstadoEjecucion.DETENCION_SOLICITADA
+                    ? "Detención solicitada para el proceso " + seleccionada.getId() + "."
+                    : "El proceso seleccionado ya había terminado.");
         } catch (RuntimeException e) { error(e); }
     }
 
     private void actualizarMonitor() {
-        for (Ejecucion e : gestor.getEjecuciones()) {
-            if (e.getEstado() == EstadoEjecucion.EJECUTANDO
-                    || e.getEstado() == EstadoEjecucion.DETENCION_SOLICITADA) {
-                try { gestor.comprobarFin(e); }
-                catch (RuntimeException fallo) { error(fallo); }
+        try {
+            gestor.actualizar();
+        } catch (RuntimeException fallo) {
+            error(fallo);
+        }
+
+        boolean cambios = false;
+        for (Ejecucion ejecucion : gestor.getEjecuciones()) {
+            EstadoEjecucion anterior = estadosMostrados.put(
+                    ejecucion.getId(), ejecucion.getEstado()
+            );
+            if (anterior != ejecucion.getEstado()) {
+                cambios = true;
             }
         }
-        tabla.refresh();
+
+        if (cambios) {
+            tabla.refresh();
+            pruebas.refresh();
+        }
+
+        limpiar.setDisable(gestor.hayEjecucionesPendientes());
         mostrarSeleccion();
     }
-
     private String informacion(DestinoSalida destino, File fichero, Ejecucion e) {
         return switch (destino) {
             case DESCARTAR -> "Salida descartada";
@@ -200,6 +242,9 @@ public class PrincipalController {
     private void mostrarSeleccion() {
         Ejecucion e = tabla.getSelectionModel().getSelectedItem();
         detener.setDisable(e == null || e.getEstado() != EstadoEjecucion.EJECUTANDO);
+        ayudaDetener.setText(e == null
+                ? "Selecciona un proceso en el monitor de ejecuciones."
+                : "Solicitar la detención del proceso seleccionado: " + e.getId());
         if (e == null) {
             stdout.clear(); stderr.clear();
             stdoutInfo.setText("Selecciona una ejecución");
@@ -209,7 +254,9 @@ public class PrincipalController {
         ConfiguracionEjecucion c = e.getConfiguracion();
         if (!stdout.getText().equals(e.getStdout())) stdout.setText(e.getStdout());
         if (!stderr.getText().equals(e.getStderr())) stderr.setText(e.getStderr());
-        stdoutInfo.setText(informacion(c.getDestinoStdout(), c.getFicheroStdout(), e));
+        stdoutInfo.setText(gestor.esProductorPipeline(e)
+                ? "Salida conectada a TextAnalyzer mediante una tubería"
+                : informacion(c.getDestinoStdout(), c.getFicheroStdout(), e));
         stderrInfo.setText(informacion(c.getDestinoStderr(), c.getFicheroStderr(), e)
                 + (e.getMensajeError().isBlank() ? "" : " · " + e.getMensajeError()));
     }
@@ -232,5 +279,49 @@ public class PrincipalController {
         DirectoryChooser selector = new DirectoryChooser();
         File carpeta = selector.showDialog(tabla.getScene().getWindow());
         if (carpeta != null) directorio.setText(carpeta.getAbsolutePath());
+    }
+
+    private void columnaPrueba(String titulo,
+            Function<GrupoEjecuciones, String> lectura, double ancho) {
+        TableColumn<GrupoEjecuciones, String> columna = new TableColumn<>(titulo);
+        columna.setCellValueFactory(dato ->
+                new ReadOnlyStringWrapper(lectura.apply(dato.getValue())));
+        columna.setPrefWidth(ancho);
+        pruebas.getColumns().add(columna);
+    }
+
+    private void prepararTablaPruebas() {
+        columnaPrueba("Prueba", g -> Long.toString(g.getId()), 60);
+        columnaPrueba("Tarea", g -> g.isPipeline() ? "Pipeline" : "PrimeBenchmark", 140);
+        columnaPrueba("Modo", g -> g.getModo().toString(), 100);
+        columnaPrueba("Procesos", g -> Integer.toString(g.getCantidad()), 80);
+        columnaPrueba("Parámetros", GrupoEjecuciones::getParametros, 100);
+        columnaPrueba("Estado", GrupoEjecuciones::getEstado, 110);
+        columnaPrueba("Total (ms)", g -> g.getDuracionMillis() == null
+                ? "—" : String.format(java.util.Locale.ROOT, "%.3f", g.getDuracionMillis()), 110);
+        pruebas.setPrefHeight(170);
+        pruebas.setMinHeight(100);
+        pruebas.setPlaceholder(new Label("Ejecuta pruebas con 1, 5, 10, 20, 50 y 100 procesos"));
+        VBox zona = (VBox) tabla.getParent();
+        Label titulo = new Label("Resultados de las pruebas");
+        titulo.getStyleClass().add("seccion");
+        zona.getChildren().add(2, titulo);
+        zona.getChildren().add(3, pruebas);
+    }
+
+    @FXML
+    private void limpiar() {
+        try {
+            gestor.limpiarHistorial();
+            estadosMostrados.clear();
+            tabla.getSelectionModel().clearSelection();
+            pruebas.getSelectionModel().clearSelection();
+            tabla.getItems().clear();
+            pruebas.getItems().clear();
+            mostrarSeleccion();
+            estado.setText("Monitor y resultados de pruebas limpiados.");
+        } catch (RuntimeException e) {
+            error(e);
+        }
     }
 }

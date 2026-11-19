@@ -82,6 +82,7 @@
                     <Pane HBox.hgrow="ALWAYS"/>
                     <Button fx:id="detener" text="Detener ejecución" onAction="#detener" disable="true"
                             styleClass="detener"/>
+                    <Button fx:id="limpiar" text="Limpiar" onAction="#limpiar"/>
                 </HBox>
                 <TableView fx:id="tabla" prefHeight="330" VBox.vgrow="ALWAYS"/>
                 <SplitPane dividerPositions="0.5" prefHeight="260" VBox.vgrow="ALWAYS">

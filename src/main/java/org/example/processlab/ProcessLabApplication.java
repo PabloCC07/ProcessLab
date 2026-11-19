@@ -19,4 +19,3 @@ public class ProcessLabApplication extends Application {
         stage.show();
     }
 }
-
