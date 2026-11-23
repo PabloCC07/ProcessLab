@@ -4,8 +4,8 @@ import javax.swing.*;
 
 public class Ejecucion {
 
-    private long id;
-    private ConfiguracionEjecucion configuracion;
+    private final long id;
+    private final ConfiguracionEjecucion configuracion;
     private Process proceso;
     private Long pid;
     private EstadoEjecucion estado;

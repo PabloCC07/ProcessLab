@@ -23,6 +23,14 @@ public class GestorProcesos {
         this.siguienteId = 1;
     }
 
+    public List<GrupoEjecuciones> getGroups() {
+        return new ArrayList<>(grupos);
+    }
+
+    /**
+     *
+     * @return
+     */
     public long getSiguienteId() {
         return siguienteId;
     }
@@ -373,21 +381,41 @@ public class GestorProcesos {
         }
     }
 
+    /**
+     * Busca el texto pendiente de una ejecución y envía hasta 4096 bytes a su entrada estándar en cada llamada.
+     * Cuando envía el último bloque, cierra el canal para indicar el fin de la entrada. Si falla el envío,
+     * registra el error de comunicación.
+     * @param ejecucion
+     */
     private void avanzarEntrada(Ejecucion ejecucion) {
+        /*
+        Busca mediante el ID de la ejecución el flujo de memoria que contiene el texto preparado en UTF-8.
+        Ese flujo recurda cuantos bytes se han leído ya
+         */
         ByteArrayInputStream texto = entradasPendientes.get(ejecucion.getId());
 
         if (texto == null)
             return;
 
         try {
+            /*
+            Obtiene el flujo donde ProcessLab escribe. Lo escrito por ProcessLab llega a la entrada estándar
+            del proceso hijo.
+             */
             OutputStream canal = ejecucion.getProceso().getOutputStream();
+
+            // Lee el flujo de memoria hasta 4096 bytes, si quedan menos lee solo los que faltan
             byte[] bloque = texto.readNBytes(4096);
 
+            // Comprueba que hay algo que enviar y escribe esos bytes en el canal del proceso
             if (bloque.length > 0)
                 canal.write(bloque);
 
+            // Comprueba si ya se han leído todos los bytes
             if (texto.available() == 0) {
+                // Cierra el canal de escritura
                 canal.close();
+                // Elimina el envío del mapa porque ya se ha ejecutado
                 entradasPendientes.remove(ejecucion.getId());
             }
 
@@ -519,10 +547,12 @@ public class GestorProcesos {
         }
     }
 
-    public List<GrupoEjecuciones> getGroups() {
-        return new ArrayList<>(grupos);
-    }
-
+    /**
+     * Construye una ruta de salida distinta para cada instancia añadiendo un sufijo al nombre del fichero.
+     * @param fichero
+     * @param indice
+     * @return Devuelve la ruta preparada o null si no se indicó ningún fichero.
+     */
     private File destinoInstancia(File fichero, int indice) {
         if (fichero == null)
             return null;
@@ -530,6 +560,13 @@ public class GestorProcesos {
         return new File(fichero.getPath() + ".proceso-" + indice);
     }
 
+    /**
+     * Prepara una prueba de PrimeBenchmark con hasta 100 instancias. Crea un comando y un registro
+     * por instancia, ajusta los destinos de salida si hay varios procesos y devuelve el grupo. Los
+     * procesos quedan pendientes para que actualizar() los arranque según el modo elegido.
+     * @param configuracion
+     * @return
+     */
     public GrupoEjecuciones lanzarGrupo(ConfiguracionEjecucion configuracion) {
         comprobarNullConfiguracion(configuracion);
 
@@ -567,6 +604,14 @@ public class GestorProcesos {
         return grupo;
     }
 
+    /**
+     * Prepara PrimeBenchmark como productor y TextAnalyzer como consumidor. Pasa la palabra al analizador como
+     * argumento, configura los canales para conectar la salida del primero con la entrada del segundo y comprueba
+     * los destinos de los ficheros.
+     * @param base
+     * @param palabraBuscada
+     * @return Devuelve el grupo con los dos registros pendientes de arrancar.
+     */
     public GrupoEjecuciones lanzarPipeline(ConfiguracionEjecucion base, String palabraBuscada) {
 
         if (palabraBuscada == null || palabraBuscada.isBlank())
@@ -620,11 +665,23 @@ public class GestorProcesos {
         return grupo;
     }
 
+    /**
+     * Comprueba si una ejecución está en EJECUTANDO o DETENCION_SOLICITADA. Ambos estados
+     * requieren seguimiento hasta que se confirme que el proceso ha terminado
+     * @param e
+     * @return
+     */
     private boolean activa(Ejecucion e) {
         return e.getEstado() == EstadoEjecucion.EJECUTANDO
                 || e.getEstado() == EstadoEjecucion.DETENCION_SOLICITADA;
     }
 
+    /**
+     * Arranca un proceso a partir de su ProcessBuilder, guarda el inicio en el registro que ya
+     * estaba preparado y deja lista la entrada que corresponde.
+     * @param e
+     * @param comando
+     */
     private void iniciarRegistro(Ejecucion e, ProcessBuilder comando) {
 
         try {
@@ -636,8 +693,14 @@ public class GestorProcesos {
         }
     }
 
+    /**
+     * Revisa los procesos activos y arranca los pendientes. En secuencial espera a que termina
+     * la instancia anterior, en paralelo puede iniciar hasta 4 nuevas instancias por actualización.
+     * Para un pipeline usa startPipeline(). Cuando todos los procesos de fin han terminado registra
+     * el instante para calcular su tiempo total.
+     */
     public void actualizar() {
-        // Solo revisa procesos activos; las filas pendientes se arrancan después.
+        // Solo revisa procesos activos, las filas pendientes se arrancan después.
         for (Ejecucion e : getEjecuciones())
             if (activa(e))
                 comprobarFin(e);
@@ -691,6 +754,12 @@ public class GestorProcesos {
         }
     }
 
+    /**
+     * Comprueba si la ejecución recibida es el primer proceso de algún pipeline. El controlador usa ese
+     * dato para indicar que su salida estándar va conectada con TextAnalyzer.
+     * @param ejecucion
+     * @return
+     */
     public boolean esProductorPipeline(Ejecucion ejecucion) {
         for (GrupoEjecuciones grupo : grupos)
             if (grupo.pipeline && grupo.ejecuciones.get(0) == ejecucion)
@@ -699,6 +768,12 @@ public class GestorProcesos {
         return false;
     }
 
+    /**
+     * Indica si queda alguna ejecución por arrancar, en curso o con una detención solicitada.
+     * También devuelve true si algún grupo aún no tiene registrado su fin. Se usa para saber
+     * si ya se puede limpiar el historial.
+     * @return
+     */
     public boolean hayEjecucionesPendientes() {
         for (Ejecucion ejecucion : ejecuciones) {
             if (ejecucion.getEstado() == EstadoEjecucion.PENDIENTE
@@ -714,6 +789,11 @@ public class GestorProcesos {
         return false;
     }
 
+    /**
+     * Vacía los registros de ejecución, los grupos y los datos temporales de entrada y captura.
+     * Si aún queda trabajo pendiente, lanza una excepción antes de borrar nada.
+     * El contador de identificadores conserva su valor.
+     */
     public void limpiarHistorial() {
         if (hayEjecucionesPendientes()) {
             throw new IllegalStateException(
