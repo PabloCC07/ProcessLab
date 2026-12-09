@@ -4,8 +4,6 @@ ProcessLab is a Windows desktop application that launches and monitors Java chil
 
 Built as a second-year **DAM (Multiplatform Application Development)** team project. The application interface is in Spanish.
 
-> **Version covered by this README:** The features and demo below refer to the current implementation on [`codex/portfolio-readiness`](https://github.com/PabloCC07/ProcessLab/tree/codex/portfolio-readiness), under review in [pull request #1](https://github.com/PabloCC07/ProcessLab/pull/1). Use the branch-specific clone command below to run it.
-
 ## Features
 
 | Feature | What you can do |
@@ -23,7 +21,7 @@ Built as a second-year **DAM (Multiplatform Application Development)** team proj
 Open PowerShell and run:
 
 ```powershell
-git clone --branch codex/portfolio-readiness https://github.com/PabloCC07/ProcessLab.git
+git clone https://github.com/PabloCC07/ProcessLab.git
 cd ProcessLab
 java -version
 .\mvnw.cmd clean verify

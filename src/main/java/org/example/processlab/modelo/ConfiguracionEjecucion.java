@@ -62,39 +62,7 @@ public class ConfiguracionEjecucion {
         this.ficheroStderr = otra.ficheroStderr;
         this.directorioTrabajo = otra.directorioTrabajo;
     }
-
-    /**
-     * Crea una configuración con los datos que le proporcionamos en el momento,
-     * usando los setters para validarlos antes de guardarlos.
-     *
-     * @param tarea
-     * @param modo
-     * @param numeroProcesos
-     * @param argumentos
-     * @param origenEntrada
-     * @param textoEntrada
-     * @param ficheroEntrada
-     * @param destinoStdout
-     * @param destinoStderr
-     * @param ficheroStdout
-     * @param ficheroStderr
-     * @param directorioTrabajo
-     */
-    public ConfiguracionEjecucion(TipoTarea tarea, ModoEjecucion modo, int numeroProcesos, List<String> argumentos, OrigenEntrada origenEntrada, String textoEntrada, File ficheroEntrada, DestinoSalida destinoStdout, DestinoSalida destinoStderr, File ficheroStdout, File ficheroStderr, File directorioTrabajo) {
-        setTarea(tarea);
-        setModo(modo);
-        setNumeroProcesos(numeroProcesos);
-        setArgumentos(argumentos);
-        setOrigenEntrada(origenEntrada);
-        setTextoEntrada(textoEntrada);
-        setFicheroEntrada(ficheroEntrada);
-        setDestinoStdout(destinoStdout);
-        setDestinoStderr(destinoStderr);
-        setFicheroStdout(ficheroStdout);
-        setFicheroStderr(ficheroStderr);
-        setDirectorioTrabajo(directorioTrabajo);
-    }
-
+    
     public TipoTarea getTarea() {
         return tarea;
     }

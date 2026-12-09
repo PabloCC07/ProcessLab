@@ -1,36 +1,31 @@
 package org.example.processlab.modelo;
 
-import java.io.File;
 import java.io.IOException;
-import java.net.URISyntaxException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 public class GestorProcesos {
     private List<Ejecucion> ejecuciones;
     private long siguienteId;
+    private final PreparadorComandos preparador = new PreparadorComandos();
+    private final ComunicacionProcesos comunicacion = new ComunicacionProcesos();
+    private final List<GrupoEjecuciones> grupos = new ArrayList<>();
 
     public GestorProcesos() {
         this.ejecuciones = new ArrayList<>();
         this.siguienteId = 1;
     }
 
-    public GestorProcesos(List<Ejecucion> ejecuciones, long siguienteId) {
-        this.ejecuciones = new ArrayList<>();
-        this.siguienteId = 1;
+    public List<GrupoEjecuciones> getGroups() {
+        return new ArrayList<>(grupos);
     }
 
+    /**
+     *
+     * @return
+     */
     public long getSiguienteId() {
         return siguienteId;
-    }
-
-    public void setSiguienteId(long siguienteId) {
-        this.siguienteId = siguienteId;
-    }
-
-    public void setEjecuciones(List<Ejecucion> ejecuciones) {
-        this.ejecuciones = ejecuciones;
     }
 
     /**
@@ -44,146 +39,15 @@ public class GestorProcesos {
     }
 
     /**
-     * Método reusable que comprueba si ConfiguracionEjecucion es nulo
-     *
-     * @param configuracion
-     */
-    private void comprobarNullConfiguracion(ConfiguracionEjecucion configuracion) {
-        if (configuracion == null)
-            throw new IllegalArgumentException("La configuración no puede ser nula");
-    }
-
-    /**
-     * Método que valida la configuración de los atributos de la clase ConfiguracionEjecucion
-     * llamándo a otros dos métodos auxiliares
-     *
-     * @param configuracion
-     */
-    private void validarConfiguracion(ConfiguracionEjecucion configuracion) {
-        comprobarNullConfiguracion(configuracion);
-
-        // Guarda la carpeta de trabajo elegida por el usuario
-        File directorio = configuracion.getDirectorioTrabajo();
-
-        // Si la carpeta es nula usa la carpeta de trabajo de la aplicación
-        if (directorio == null)
-            directorio = new File(System.getProperty("user.dir"));
-
-        // Comprueba si la carpeta existe ya
-        if (!directorio.isDirectory())
-            throw new IllegalArgumentException("El directorio de trabajo no es válido");
-
-        // Variable para guardar el fichero de entrada si hay que comprobarlo
-        File entrada = null;
-
-        // Si la tarea de la configuración es TEST_ANALYZER y el origen de entrada es un fichero
-        if (configuracion.getTarea() == TipoTarea.TEXT_ANALYZER && configuracion.getOrigenEntrada() == OrigenEntrada.FICHERO) {
-            // Obtiene el fichero elegido, resuelve su ruta respecto al directorio de trabajo y lo guarda en una variable
-            entrada = resolverFichero(configuracion.getFicheroEntrada(), directorio);
-
-            // Si alguna de estas condiciones se cumple salta una excepción
-            if (entrada == null || !entrada.isFile() || !entrada.canRead()) {
-                throw new IllegalArgumentException("Selecciona un fichero de entrada legible");
-            }
-        }
-
-        /*
-        Comprobamos con validarSalida() si es posible guardar la salida y el erroren un fichero.
-        Si es posible lo guardamos en un objeto file
-         */
-        File stdout = validarSalida(configuracion.getDestinoStdout(), configuracion.getFicheroStdout(), directorio, "stdout");
-        File stderr = validarSalida(configuracion.getDestinoStderr(), configuracion.getFicheroStderr(), directorio, "stderr");
-
-        // Si la salida y error el mismo fichero lanzamos una excepción
-        if (stdout != null && stdout.equals(stderr))
-            throw new IllegalArgumentException("stdout y stderr deben usar ficheros distintos");
-
-        // Si el fichero de entrada se usa como salida lanzamos una expeción
-        if (entrada != null && (entrada.equals(stdout) || entrada.equals(stderr)))
-            throw new IllegalArgumentException("El fichero de entrada no puede usarse como salida");
-    }
-
-    /**
-     * Método que comprueba si podemos usar el fichero elegido para guardar la salida de un proces,
-     * que incluye stdout y stderr
-     *
-     * @param destino
-     * @param fichero
-     * @param directorio
-     * @param canal
-     * @return devuelve una ruta válida si se superan todas las comprobaciones, si no es válida
-     * lanza una expeción
-     */
-    private File validarSalida(DestinoSalida destino, File fichero, File directorio, String canal) {
-        /*
-        Comprueba que el destino seleccionado sea FICHERO, ya que si es CAPTURAR o DESCARTAR no
-        va a escribir en un fichero
-         */
-        if (destino != DestinoSalida.FICHERO)
-            return null;
-
-        // Llama a resolverFichero para obtener la ruta completa
-        File salida = resolverFichero(fichero, directorio);
-
-        // Si salida es nulo lanza una excepción
-        if (salida == null)
-            throw new IllegalArgumentException("Selecciona un fichero para " + canal);
-
-        /*
-        Si la salida existe, pero no es un objeto File o no se puede escribir en ella lanza una
-        excepción
-         */
-        if (salida.exists()) {
-
-            if (!salida.isFile() || !salida.canWrite())
-                throw new IllegalArgumentException("El fichero de " + canal + " no es escribible");
-
-        } else {
-
-            /*
-            Si es un objeto File y se puede escribir guarda su carpeta
-             */
-            File carpeta = salida.getParentFile();
-
-            /*
-            Comprueba si la carpeta es nula, es un directorio o se puede escribir en ella, si
-            se cumple alguna condición lanza una excepción
-             */
-            if (carpeta == null || !carpeta.isDirectory() || !carpeta.canWrite())
-                throw new IllegalArgumentException("La carpeta de " + canal + " no es válida o no permite escribir");
-        }
-
-        return salida;
-    }
-
-    /**
-     * Método que recibe un fichero de trabajo y un directorio de trabajo, comprueba que haya un fichero
-     * seleccionado y devuelve la ruta de trabajo completa que apunta al fichero, pero no lo crea
-     *
-     * @param fichero
-     * @param directorio
-     * @return devuelve un objeto File que representa la ruta completa del fichero
-     */
-    private File resolverFichero(File fichero, File directorio) {
-        if (fichero == null)
-            return null;
-
-        if (!fichero.isAbsolute())
-            fichero = new File(directorio, fichero.getPath());
-
-        return fichero.toPath().toAbsolutePath().normalize().toFile();
-    }
-
-    /**
-     * Método que recibe un objeto ConfiguracionEjecucion con los atributos asignados a través del
+     * Recibe un objeto ConfiguracionEjecucion con los atributos asignados a través del
      * constructor que genera una copia y devuelve una Ejecucion en base a esa configuración después
      * de comprobar que la configuración no es nula
      *
-     * @param configuracion que recibe el método
+     * @param configuracion
      * @return devuelve un objeto Ejecucion listo para ejecutarse
      */
     public Ejecucion prepararRegistro(ConfiguracionEjecucion configuracion) {
-        comprobarNullConfiguracion(configuracion);
+        PreparadorComandos.comprobarNullConfiguracion(configuracion);
 
         /*
         Creamos un objeto Ejecucion con la configuración asignada en la clase ConfiguracionEjecucion
@@ -203,97 +67,15 @@ public class GestorProcesos {
         return ejecucion;
     }
 
-    private String seleccionarClasePrincipal(TipoTarea tarea) {
-        if (tarea == null)
-            throw new IllegalArgumentException("La configuración no puede ser nula");
-
-        return switch (tarea) {
-            case TEXT_ANALYZER -> "org.example.processlab.programas.TextAnalyzer";
-
-            case PRIME_BENCHMARK -> "org.example.processlab.programas.PrimeBenchmark";
-
-            case PIPELINE ->
-                    throw new UnsupportedOperationException("El pipeline requiere preparar dos programas por separado");
-        };
-    }
-
     /**
-     * Recibe y valida la configuración de una tarea individual y construye el comando con el ejecutable de Java, la ruta de las clases compiladas,
-     * el nombre de la clase principal y los argumentos. Configura el directorio de trabajo indicado o, si no se ha elegido ninguno, usa el de ProcessLab.
-     * Si TextAnalyzer tiene un fichero como origen de entrada, lo conecta a la entrada estándar. También configura por separado la salida estándar y la salida
-     * de errores para que se puedan leer, se escriban en un fichero o se descarten. Devuelve el ProcessBuilder listo para que lanzar() arranque el proceso.
+     * Prepara el comando, crea el registro y arranca el proceso. Después envía la entrada cuando corresponde.
+     * Guarda los fallos de arranque o comunicación y, si falla el envío, solicita terminar el proceso.
      *
      * @param configuracion
-     * @return
-     */
-    private ProcessBuilder prepararComando(ConfiguracionEjecucion configuracion) {
-
-        validarConfiguracion(configuracion);
-        String clasePrincipal = seleccionarClasePrincipal(configuracion.getTarea());
-        /*
-        Construye y guarda la ruta a java.exe, que más adelante indicará que programa abrir cuando ProcessLab arranque el proceso hijo.
-         */
-        String ejecutableJava = Path.of(System.getProperty("java.home"), "bin", "java.exe").toString();
-
-        try {
-            /*
-            Obtiene la ruta desde la que Java cargó GestorProcesos y la guarda como texto en rutaClases. Luego se usa para indicarle al
-            proceso hijo donde buscar la clase compilada de TextAnalyzer o PrimeBenchmark.
-             */
-            String rutaClases = Path.of(GestorProcesos.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
-
-            List<String> comando = new ArrayList<>();
-            comando.add(ejecutableJava);
-            comando.add("-cp");
-            comando.add(rutaClases);
-            comando.add(clasePrincipal);
-
-            comando.addAll(configuracion.getArgumentos());
-
-            ProcessBuilder pb = new ProcessBuilder(comando);
-
-            File directorio = configuracion.getDirectorioTrabajo();
-            if (directorio == null)
-                directorio = new File(System.getProperty("user.dir"));
-
-            pb.directory(directorio);
-
-            if (configuracion.getTarea() == TipoTarea.TEXT_ANALYZER && configuracion.getOrigenEntrada() == OrigenEntrada.FICHERO) {
-                File entrada = resolverFichero(configuracion.getFicheroEntrada(), directorio);
-                pb.redirectInput(entrada);
-            }
-
-            switch (configuracion.getDestinoStdout()) {
-                case CAPTURAR -> pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
-                case FICHERO -> pb.redirectOutput(resolverFichero(configuracion.getFicheroStdout(), directorio));
-                case DESCARTAR -> pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
-            }
-
-            switch (configuracion.getDestinoStderr()) {
-                case CAPTURAR -> pb.redirectError(ProcessBuilder.Redirect.PIPE);
-                case FICHERO -> pb.redirectError(resolverFichero(configuracion.getFicheroStderr(), directorio));
-                case DESCARTAR -> pb.redirectError(ProcessBuilder.Redirect.DISCARD);
-            }
-
-            return pb;
-
-        } catch (URISyntaxException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    /**
-     * Intenta arrancar el programa elegido y devuelve el registro de ese intento. Primero valida la configuración con prepararComando(),
-     * si ese paso funciona crea un registro Ejecucion en estado PENDIENTE y lo añade al historial. Después lanza el proceso con start(),
-     * si Java arranca el proceso, registrarIncicio() guarda el proceso y su PID y mara el registro como EJECUTANDO. Si el arranque falla
-     * registrarErrorArranque() guarda el motivo y marca el registro como ERROR. Devuelve la Ejecucion para que el controlador la muestre
-     * en el monitor.
-     *
-     * @param configuracion
-     * @return devuelve el registro del intento de arranque
+     * @return Devuelve el registro para su seguimiento.
      */
     public Ejecucion lanzar(ConfiguracionEjecucion configuracion) {
-        ProcessBuilder pb = prepararComando(configuracion);
+        ProcessBuilder pb = preparador.prepararComando(configuracion);
         Ejecucion ejecucion = prepararRegistro(configuracion);
 
         try {
@@ -301,25 +83,300 @@ public class GestorProcesos {
             ejecucion.registrarInicio(proceso);
 
         } catch (IOException e) {
-            ejecucion.registrarErrorArranque(e.getMessage());
+            ejecucion.registrarErrorArranque("No se pudo iniciar el proceso: " + e);
+            return ejecucion;
         }
+
+        try {
+            comunicacion.enviarEntrada(ejecucion);
+
+        } catch (IllegalStateException e) {
+            ejecucion.registrarErrorComunicacion("Falló el envío de entrada: " + e);
+
+            ejecucion.getProceso().destroy();
+        }
+
         return ejecucion;
     }
 
     /**
-     * recibe una ejecución y revisa si su proceso ha terminado. Si la ejecución está en curso o se ha solicitado detenerla y el proceso ya ha acabado,
-     * obtiene su código de salida y llama a registrarFin() para actualizar el registro. Si el proceso sigue activo, el método devuelve el control de inmediato.
+     * Recoge las salidas configuradas como captura y comprueba si el proceso terminó. Al finalizar, guarda los textos en UTF-8,
+     * obtiene el código de salida mediante waitFor(), actualiza el registro y elimina los buffers de captura.
+     *
      * @param ejecucion
      */
     public void comprobarFin(Ejecucion ejecucion) {
-        if (ejecucion.getEstado() == EstadoEjecucion.EJECUTANDO || ejecucion.getEstado() == EstadoEjecucion.DETENCION_SOLICITADA) {
-            if (ejecucion.getProceso().isAlive()) {
-                return;
-            }
 
-            ejecucion.registrarFin(ejecucion.getProceso().exitValue());
+        if (ejecucion.getEstado() != EstadoEjecucion.EJECUTANDO && ejecucion.getEstado() != EstadoEjecucion.DETENCION_SOLICITADA)
+            return;
+
+        Process proceso = ejecucion.getProceso();
+        long id = ejecucion.getId();
+        boolean terminado = !proceso.isAlive();
+
+        comunicacion.actualizarCanales(ejecucion, terminado);
+
+        if (terminado) {
+            try {
+                int codigoSalida = proceso.waitFor();
+                ejecucion.registrarFin(codigoSalida);
+
+                comunicacion.liberarCapturas(id);
+
+            } catch (InterruptedException e) {
+                throw new IllegalStateException("Se interrumpió la comprobación del proceso " + id, e);
+            }
         }
     }
 
-    // TODO: método solicitarDetencion()
+    /**
+     * Recibe una ejecución y, si está en estado EJECUTANDO, comprueba si su proceso sigue vivo.
+     * Si ya terminó, actualiza el registro mediante comprobarFin(). Si continúa activo, registra la
+     * petición de detención y llama a destroy() para solicitar que termine.
+     *
+     * @param ejecucion
+     */
+    public void solicitarDetencion(Ejecucion ejecucion) {
+
+        if (ejecucion.getEstado() == EstadoEjecucion.EJECUTANDO) {
+            if (!ejecucion.getProceso().isAlive())
+                comprobarFin(ejecucion);
+
+            else {
+                ejecucion.registrarSolicitudDetencion();
+                ejecucion.getProceso().destroy();
+            }
+        }
+    }
+
+    /**
+     * Prepara una prueba de PrimeBenchmark con hasta 100 instancias. Crea un comando y un registro
+     * por instancia, ajusta los destinos de salida si hay varios procesos y devuelve el grupo. Los
+     * procesos quedan pendientes para que actualizar() los arranque según el modo elegido.
+     * @param configuracion
+     * @return
+     */
+    public GrupoEjecuciones lanzarGrupo(ConfiguracionEjecucion configuracion) {
+        PreparadorComandos.comprobarNullConfiguracion(configuracion);
+
+        if (configuracion.getTarea() != TipoTarea.PRIME_BENCHMARK)
+            throw new IllegalArgumentException("Las pruebas múltiples utilizan PrimeBenchmark");
+
+        if (configuracion.getNumeroProcesos() > 100)
+            throw new IllegalArgumentException("La prueba admite como máximo 100 procesos");
+
+        List<ConfiguracionEjecucion> configuraciones = new ArrayList<>();
+        List<ProcessBuilder> comandos = new ArrayList<>();
+
+        for (int i = 1; i <= configuracion.getNumeroProcesos(); i++) {
+            ConfiguracionEjecucion copia = new ConfiguracionEjecucion(configuracion);
+
+            if (configuracion.getNumeroProcesos() > 1) {
+                copia.setFicheroStdout(preparador.destinoInstancia(copia.getFicheroStdout(), i));
+                copia.setFicheroStderr(preparador.destinoInstancia(copia.getFicheroStderr(), i));
+            }
+
+            ConfiguracionEjecucion simple = new ConfiguracionEjecucion(copia);
+            simple.setModo(ModoEjecucion.INDIVIDUAL);
+            comandos.add(preparador.prepararComando(simple));
+            configuraciones.add(copia);
+        }
+
+        GrupoEjecuciones grupo = new GrupoEjecuciones(grupos.size() + 1, configuracion.getModo(), false,
+                configuracion.getArgumentos().toString());
+
+        for (ConfiguracionEjecucion c : configuraciones)
+            grupo.ejecuciones.add(prepararRegistro(c));
+
+        grupo.comandos.addAll(comandos);
+        grupos.add(grupo);
+        return grupo;
+    }
+
+    /**
+     * Prepara PrimeBenchmark como productor y TextAnalyzer como consumidor. Pasa la palabra al analizador como
+     * argumento, configura los canales para conectar la salida del primero con la entrada del segundo y comprueba
+     * los destinos de los ficheros.
+     * @param base
+     * @param palabraBuscada
+     * @return Devuelve el grupo con los dos registros pendientes de arrancar.
+     */
+    public GrupoEjecuciones lanzarPipeline(ConfiguracionEjecucion base, String palabraBuscada) {
+
+        if (palabraBuscada == null || palabraBuscada.isBlank())
+            throw new IllegalArgumentException("Introduce la palabra buscada");
+
+        ConfiguracionEjecucion primero = new ConfiguracionEjecucion(base);
+        primero.setTarea(TipoTarea.PRIME_BENCHMARK);
+        primero.setModo(ModoEjecucion.INDIVIDUAL);
+        primero.setDestinoStdout(DestinoSalida.DESCARTAR);
+        primero.setFicheroStderr(preparador.destinoInstancia(base.getFicheroStderr(), 1));
+
+        ConfiguracionEjecucion segundo = new ConfiguracionEjecucion(base);
+        segundo.setTarea(TipoTarea.TEXT_ANALYZER);
+        segundo.setModo(ModoEjecucion.INDIVIDUAL);
+        segundo.setArgumentos(List.of(palabraBuscada));
+        segundo.setOrigenEntrada(OrigenEntrada.TEXTO);
+        segundo.setTextoEntrada("");
+        segundo.setFicheroStderr(preparador.destinoInstancia(base.getFicheroStderr(), 2));
+
+        ProcessBuilder productor = preparador.prepararComando(primero);
+        ProcessBuilder consumidor = preparador.prepararComando(segundo);
+        productor.redirectOutput(ProcessBuilder.Redirect.PIPE);
+        consumidor.redirectInput(ProcessBuilder.Redirect.PIPE);
+
+        preparador.validarSalidasPipeline(base, primero, segundo);
+
+        GrupoEjecuciones grupo = new GrupoEjecuciones(grupos.size() + 1,
+                ModoEjecucion.INDIVIDUAL, true, base.getArgumentos().toString());
+
+        grupo.ejecuciones.add(prepararRegistro(primero));
+        grupo.ejecuciones.add(prepararRegistro(segundo));
+        grupo.comandos.add(productor);
+        grupo.comandos.add(consumidor);
+        grupos.add(grupo);
+        return grupo;
+    }
+
+    /**
+     * Comprueba si una ejecución está en EJECUTANDO o DETENCION_SOLICITADA. Ambos estados
+     * requieren seguimiento hasta que se confirme que el proceso ha terminado
+     * @param e
+     * @return
+     */
+    private boolean activa(Ejecucion e) {
+        return e.getEstado() == EstadoEjecucion.EJECUTANDO
+                || e.getEstado() == EstadoEjecucion.DETENCION_SOLICITADA;
+    }
+
+    /**
+     * Arranca un proceso a partir de su ProcessBuilder, guarda el inicio en el registro que ya
+     * estaba preparado y deja lista la entrada que corresponde.
+     * @param e
+     * @param comando
+     */
+    private void iniciarRegistro(Ejecucion e, ProcessBuilder comando) {
+
+        try {
+            e.registrarInicio(comando.start());
+            comunicacion.enviarEntrada(e);
+
+        } catch (IOException fallo) {
+            e.registrarErrorArranque("No se pudo iniciar el proceso: " + fallo);
+        }
+    }
+
+    /**
+     * Revisa los procesos activos y arranca los pendientes. En secuencial espera a que termina
+     * la instancia anterior, en paralelo puede iniciar hasta 4 nuevas instancias por actualización.
+     * Para un pipeline usa startPipeline(). Cuando todos los procesos de fin han terminado registra
+     * el instante para calcular su tiempo total.
+     */
+    public void actualizar() {
+        // Solo revisa procesos activos, las filas pendientes se arrancan después.
+        for (Ejecucion e : getEjecuciones())
+            if (activa(e))
+                comprobarFin(e);
+
+        for (GrupoEjecuciones grupo : grupos) {
+            if (grupo.finNanos != null)
+                continue;
+
+            if (grupo.inicioNanos == null)
+                grupo.inicioNanos = System.nanoTime();
+
+            if (grupo.pipeline && grupo.siguiente == 0) {
+                try {
+                    List<Process> procesos = ProcessBuilder.startPipeline(grupo.comandos);
+
+                    for (int i = 0; i < procesos.size(); i++)
+                        grupo.ejecuciones.get(i).registrarInicio(procesos.get(i));
+
+                } catch (IOException fallo) {
+                    for (Ejecucion e : grupo.ejecuciones)
+                        e.registrarErrorArranque("No se pudo iniciar el pipeline: " + fallo);
+                }
+
+                grupo.siguiente = grupo.ejecuciones.size();
+
+            } else if (!grupo.pipeline) {
+                boolean ejecutando = false;
+
+                for (Ejecucion e : grupo.ejecuciones)
+                    if (activa(e))
+                        ejecutando = true;
+
+                int pendientes = grupo.ejecuciones.size() - grupo.siguiente;
+                int cupo = grupo.modo == ModoEjecucion.PARALELO ? pendientes : 1;
+
+                if (grupo.modo != ModoEjecucion.PARALELO && ejecutando)
+                    cupo = 0;
+
+                while (cupo > 0 && grupo.siguiente < grupo.ejecuciones.size()) {
+                    int indice = grupo.siguiente++;
+                    iniciarRegistro(grupo.ejecuciones.get(indice), grupo.comandos.get(indice));
+                    cupo--;
+                }
+            }
+
+            boolean completa = true;
+            for (Ejecucion e : grupo.ejecuciones)
+                if (activa(e) || e.getEstado() == EstadoEjecucion.PENDIENTE)
+                    completa = false;
+
+            if (completa)
+                grupo.finNanos = System.nanoTime();
+        }
+    }
+
+    /**
+     * Comprueba si la ejecución recibida es el primer proceso de algún pipeline. El controlador usa ese
+     * dato para indicar que su salida estándar va conectada con TextAnalyzer.
+     * @param ejecucion
+     * @return
+     */
+    public boolean esProductorPipeline(Ejecucion ejecucion) {
+        for (GrupoEjecuciones grupo : grupos)
+            if (grupo.pipeline && grupo.ejecuciones.get(0) == ejecucion)
+                return true;
+
+        return false;
+    }
+
+    /**
+     * Indica si queda alguna ejecución por arrancar, en curso o con una detención solicitada.
+     * También devuelve true si algún grupo aún no tiene registrado su fin. Se usa para saber
+     * si ya se puede limpiar el historial.
+     * @return
+     */
+    public boolean hayEjecucionesPendientes() {
+        for (Ejecucion ejecucion : ejecuciones) {
+            if (ejecucion.getEstado() == EstadoEjecucion.PENDIENTE
+                    || activa(ejecucion)) {
+                return true;
+            }
+        }
+        for (GrupoEjecuciones grupo : grupos) {
+            if (grupo.finNanos == null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Vacía los registros de ejecución, los grupos y los datos temporales de entrada y captura.
+     * Si aún queda trabajo pendiente, lanza una excepción antes de borrar nada.
+     * El contador de identificadores conserva su valor.
+     */
+    public void limpiarHistorial() {
+        if (hayEjecucionesPendientes()) {
+            throw new IllegalStateException(
+                    "Espera a que terminen las ejecuciones antes de limpiar el historial."
+            );
+        }
+        ejecuciones.clear();
+        grupos.clear();
+        comunicacion.limpiar();
+    }
 }

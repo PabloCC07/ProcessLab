@@ -4,8 +4,8 @@ import javax.swing.*;
 
 public class Ejecucion {
 
-    private long id;
-    private ConfiguracionEjecucion configuracion;
+    private final long id;
+    private final ConfiguracionEjecucion configuracion;
     private Process proceso;
     private Long pid;
     private EstadoEjecucion estado;
@@ -148,8 +148,9 @@ public class Ejecucion {
     }
 
     /**
-     * Comprueba que el proceso ha finalizado correctmente y se encuentra en un estado correcto y cambia
-     * los parámetros necesarios el estado del proceso según que condiciones cumpla
+     * Confirma que el proceso terminó y guarda su código de salida, el momento de finalización y la duración.
+     * Asigna CANCELADO si había una solicitud de detención, ERROR si hubo un código distinto de cero o un fallo de comunicación,
+     * y FINALIZADO en los demás casos.
      * @param codigo codigo del proceso
      */
     public void registrarFin(int codigo) {
@@ -160,10 +161,10 @@ public class Ejecucion {
         if (proceso == null)
             throw new IllegalStateException("No hay un proceso registrado");
 
-        if (this.proceso.isAlive())
+        if (proceso.isAlive())
             throw new IllegalStateException("El proceso todavía está ejecutándose");
 
-        if (this.proceso.exitValue() != codigo)
+        if (proceso.exitValue() != codigo)
             throw new IllegalArgumentException("El código de salida no coincide con el código del proceso");
 
         /*
@@ -179,16 +180,17 @@ public class Ejecucion {
         if (this.estado == EstadoEjecucion.DETENCION_SOLICITADA)
             this.estado = EstadoEjecucion.CANCELADO;
 
-        else if (this.estado == EstadoEjecucion.EJECUTANDO && codigo == 0)
-            this.estado = EstadoEjecucion.FINALIZADO;
-
-        else if (this.estado == EstadoEjecucion.EJECUTANDO && codigo != 0)
+        else if (codigo != 0 || !this.mensajeError.isEmpty())
             this.estado = EstadoEjecucion.ERROR;
+
+        else
+            this.estado = EstadoEjecucion.FINALIZADO;
     }
 
     /**
      * Método que registra un error de arranque, previo a que el proceso se ejecute
      * y guarda el mensaje de error
+     *
      * @param mensaje mensaje de error que recibe
      */
     public void registrarErrorArranque(String mensaje) {
@@ -209,5 +211,21 @@ public class Ejecucion {
         this.estado = EstadoEjecucion.ERROR;
     }
 
+    /**
+     * Guarda en la ejecución los errores producidos al enviar la entrada o recoger las salidas.
+     * Conserva los mensajes anteriores y permite confirmar después la terminación del proceso.
+     * @param mensaje
+     */
+    public void registrarErrorComunicacion(String mensaje) {
+        if (this.estado != EstadoEjecucion.EJECUTANDO && this.estado != EstadoEjecucion.DETENCION_SOLICITADA)
+            throw new IllegalStateException("La ejecución debe tener un proceso iniciado y pendiente de finalizar");
 
+        if (mensaje == null || mensaje.isBlank())
+            throw new IllegalArgumentException("El mensaje de error no puede estar vacío");
+
+        if (this.mensajeError.isEmpty())
+            this.mensajeError = mensaje;
+        else
+            this.mensajeError += System.lineSeparator() + mensaje;
+    }
 }
