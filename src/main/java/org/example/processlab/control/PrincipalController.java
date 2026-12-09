@@ -31,8 +31,7 @@ public class PrincipalController {
     @FXML private Label estado, stdoutInfo, stderrInfo;
     @FXML private Button ejecutar, detener, limpiar;
     private final GestorProcesos gestor = new GestorProcesos();
-    private final DateTimeFormatter hora = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
-            .withZone(ZoneId.systemDefault());
+    private final DateTimeFormatter hora = DateTimeFormatter.ofPattern("HH:mm:ss.SSS").withZone(ZoneId.systemDefault());
     private Timeline monitor;
     private final Tooltip ayudaDetener = new Tooltip();
     private final Map<Long, EstadoEjecucion> estadosMostrados = new HashMap<>();
@@ -129,25 +128,41 @@ public class PrincipalController {
         boolean prime = !"TextAnalyzer".equals(tarea.getValue());
         c.setTarea(prime ? TipoTarea.PRIME_BENCHMARK : TipoTarea.TEXT_ANALYZER);
         if (prime) {
+
             int n;
-            try { n = Integer.parseInt(limite.getText().trim()); }
-            catch (NumberFormatException e) { throw new IllegalArgumentException("Introduce un límite entero válido."); }
-            if (n < 2) throw new IllegalArgumentException("El límite debe ser como mínimo 2.");
+            try {
+                n = Integer.parseInt(limite.getText().trim());
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("Introduce un límite entero válido.");
+            }
+
+            if (n < 2)
+                throw new IllegalArgumentException("El límite debe ser como mínimo 2.");
             c.setArgumentos(List.of(Integer.toString(n)));
-        } else {
-            if (palabra.getText().isBlank()) throw new IllegalArgumentException("Introduce la palabra buscada.");
+        }
+
+        else {
+            if (palabra.getText().isBlank())
+                throw new IllegalArgumentException("Introduce la palabra buscada.");
+
             if ("Fichero por argumento".equals(entrada.getValue())) {
-                if (archivo(ficheroEntrada) == null) throw new IllegalArgumentException("Selecciona el fichero de entrada.");
+                if (archivo(ficheroEntrada) == null)
+                    throw new IllegalArgumentException("Selecciona el fichero de entrada.");
                 c.setArgumentos(List.of(ficheroEntrada.getText().trim(), palabra.getText().trim()));
-            } else {
+
+            }
+
+            else {
                 c.setArgumentos(List.of(palabra.getText().trim()));
                 if ("Fichero a stdin".equals(entrada.getValue())) {
                     c.setOrigenEntrada(OrigenEntrada.FICHERO);
                     c.setFicheroEntrada(archivo(ficheroEntrada));
                 }
             }
+
             c.setTextoEntrada(textoEntrada.getText());
         }
+
         if ("PrimeBenchmark".equals(tarea.getValue())) {
             c.setModo(switch (modo.getValue()) {
                 case "Secuencial" -> ModoEjecucion.SECUENCIAL;
@@ -156,11 +171,13 @@ public class PrincipalController {
             });
             c.setNumeroProcesos(instancias.getValue());
         }
+
         c.setDestinoStdout(destino(stdoutDestino));
         c.setDestinoStderr(destino(stderrDestino));
         c.setFicheroStdout(archivo(ficheroStdout));
         c.setFicheroStderr(archivo(ficheroStderr));
         c.setDirectorioTrabajo(archivo(directorio));
+
         return c;
     }
 
@@ -168,26 +185,37 @@ public class PrincipalController {
         try {
             ConfiguracionEjecucion c = configuracion();
             Ejecucion seleccion;
+
             if ("Pipeline".equals(tarea.getValue())) {
                 GrupoEjecuciones grupo = gestor.lanzarPipeline(c, palabra.getText().trim());
                 seleccion = grupo.getEjecuciones().get(1);
-            } else if (c.getTarea() == TipoTarea.PRIME_BENCHMARK) {
+
+            }
+
+            else if (c.getTarea() == TipoTarea.PRIME_BENCHMARK) {
                 GrupoEjecuciones grupo = gestor.lanzarGrupo(c);
                 seleccion = grupo.getEjecuciones().get(0);
-            } else {
+            }
+
+            else {
                 seleccion = gestor.lanzar(c);
             }
+
             tabla.getItems().setAll(gestor.getEjecuciones());
             limpiar.setDisable(gestor.hayEjecucionesPendientes());
             pruebas.getItems().setAll(gestor.getGroups());
             tabla.getSelectionModel().select(seleccion);
-            estado.setText(seleccion.getEstado() == EstadoEjecucion.ERROR ? seleccion.getMensajeError() : "Ejecución registrada. Selecciona una fila para consultar sus resultados.");
+            estado.setText(seleccion.getEstado() == EstadoEjecucion.ERROR ?
+                    seleccion.getMensajeError() : "Ejecución registrada. Selecciona una fila para consultar sus resultados.");
+
         } catch (RuntimeException e) { error(e); }
     }
 
     @FXML private void detener() {
         Ejecucion seleccionada = tabla.getSelectionModel().getSelectedItem();
-        if (seleccionada == null) return;
+        if (seleccionada == null)
+            return;
+
         try {
             gestor.solicitarDetencion(seleccionada);
             tabla.refresh();
@@ -218,10 +246,10 @@ public class PrincipalController {
         if (cambios) {
             tabla.refresh();
             pruebas.refresh();
+            mostrarSeleccion();
         }
 
         limpiar.setDisable(gestor.hayEjecucionesPendientes());
-        mostrarSeleccion();
     }
     private String informacion(DestinoSalida destino, File fichero, Ejecucion e) {
         return switch (destino) {
@@ -246,19 +274,29 @@ public class PrincipalController {
                 ? "Selecciona un proceso en el monitor de ejecuciones."
                 : "Solicitar la detención del proceso seleccionado: " + e.getId());
         if (e == null) {
-            stdout.clear(); stderr.clear();
+            mostrarSalida(stdout, "");
+            mostrarSalida(stderr, "");
             stdoutInfo.setText("Selecciona una ejecución");
             stderrInfo.setText("Selecciona una ejecución");
             return;
         }
         ConfiguracionEjecucion c = e.getConfiguracion();
-        if (!stdout.getText().equals(e.getStdout())) stdout.setText(e.getStdout());
-        if (!stderr.getText().equals(e.getStderr())) stderr.setText(e.getStderr());
+        mostrarSalida(stdout, e.getStdout());
+        mostrarSalida(stderr, e.getStderr());
         stdoutInfo.setText(gestor.esProductorPipeline(e)
                 ? "Salida conectada a TextAnalyzer mediante una tubería"
                 : informacion(c.getDestinoStdout(), c.getFicheroStdout(), e));
         stderrInfo.setText(informacion(c.getDestinoStderr(), c.getFicheroStderr(), e)
                 + (e.getMensajeError().isBlank() ? "" : " · " + e.getMensajeError()));
+    }
+
+    private void mostrarSalida(TextArea area, String texto) {
+        if (area.getText().equals(texto))
+            return;
+
+        area.setText(texto);
+        area.positionCaret(0);
+        area.setScrollTop(0);
     }
 
     private void error(RuntimeException e) {

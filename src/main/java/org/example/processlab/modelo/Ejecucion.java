@@ -149,7 +149,8 @@ public class Ejecucion {
 
     /**
      * Confirma que el proceso terminó y guarda su código de salida, el momento de finalización y la duración.
-     * Asigna CANCELADO si había una solicitud de detención, ERROR si hubo un código distinto de cero o un fallo de comunicación, y FINALIZADO en los demás casos.
+     * Asigna CANCELADO si había una solicitud de detención, ERROR si hubo un código distinto de cero o un fallo de comunicación,
+     * y FINALIZADO en los demás casos.
      * @param codigo codigo del proceso
      */
     public void registrarFin(int codigo) {
@@ -160,10 +161,10 @@ public class Ejecucion {
         if (proceso == null)
             throw new IllegalStateException("No hay un proceso registrado");
 
-        if (this.proceso.isAlive())
+        if (proceso.isAlive())
             throw new IllegalStateException("El proceso todavía está ejecutándose");
 
-        if (this.proceso.exitValue() != codigo)
+        if (proceso.exitValue() != codigo)
             throw new IllegalArgumentException("El código de salida no coincide con el código del proceso");
 
         /*
