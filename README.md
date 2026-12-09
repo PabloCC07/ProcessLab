@@ -73,6 +73,6 @@ The core academic features are implemented. The current version targets Windows 
 
 Possible improvements include automated tests for process execution and redirection, cross-platform child process launch, and measuring UI responsiveness when starting large parallel groups.
 
-## Authors
+## Credits
 
-**Pablo Cuadrado** ([@PabloCC07](https://github.com/PabloCC07)) and **Iker García**.
+Developed as a team project for DAM. Portfolio contact: **Pablo Cuadrado** ([@PabloCC07](https://github.com/PabloCC07)).
