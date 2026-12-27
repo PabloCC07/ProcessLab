@@ -1,5 +1,7 @@
 package org.example.processlab.programas;
 
+import org.example.processlab.util.CalculadoraPrimos;
+
 public class PrimeBenchmark {
 
     public static void main(String[] args) {
@@ -7,7 +9,7 @@ public class PrimeBenchmark {
         // Comprueba si la cantidad de argumentos es distinta de uno
         if (args.length != 1) {
             // Escribe el mensaje en la salida de errores
-            System.err.println("Debes indicar un único arguemto: el límite es N");
+            System.err.println("Debes indicar un único argumento: el límite es N");
             // Termina el programa con código de salida 1, que usamos para indicar un error
             System.exit(1);
         }
@@ -16,7 +18,7 @@ public class PrimeBenchmark {
         int limite;
 
         try {
-            // Convierte el primer argumento en entero y lo guarda en una varible
+            // Convierte el primer argumento en entero y lo guarda en una variable
             limite = Integer.parseInt(args[0]);
 
         } catch (NumberFormatException e) {
@@ -34,30 +36,8 @@ public class PrimeBenchmark {
             System.exit(1);
         }
 
-        // Contador de números primos
-        int cantidadPrimos = 0;
         long inicio = System.nanoTime();
-
-        // Recorre los números del 2 hasta el límite, incluido. Usamos Long
-        for (long numero = 2; numero <= limite; numero++) {
-            // Variable que indica que el número es primo
-            boolean esPrimo = true;
-
-            /*
-             Prueba posibles divisores desde 2, aumentando de uno en uno mientras su cuadrado no supere el número
-             que estamos comprobando.
-             */
-            for (long divisor = 2; divisor * divisor <= numero; divisor++) {
-                if (numero % divisor == 0) {
-                    esPrimo = false;
-                    break;
-                }
-            }
-
-            // Si es primo aumentamos el contador
-            if (esPrimo)
-                cantidadPrimos++;
-        }
+        long cantidadPrimos = CalculadoraPrimos.contarPrimos(2, limite);
 
         long duracionNanos = System.nanoTime() - inicio;
         double duracionMillis = duracionNanos / 1_000_000.0;
