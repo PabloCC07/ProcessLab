@@ -38,11 +38,44 @@ public final class ResultadoBenchmark {
         }
     }
 
+    /**
+     * Registra el instante de inicio y marca el benchmark como ejecutándose.
+     * Cada bloque sigue pendiente hasta que un trabajador lo inicia.
+     *
+     * @throws IllegalStateException si el benchmark ya no está pendiente
+     */
     public synchronized void registrarInicio() {
         if (estado != EstadoEjecucion.PENDIENTE)
             throw new IllegalStateException("El estado debe ser PENDIENTE");
 
         inicioNanos = System.nanoTime();
         estado = EstadoEjecucion.EJECUTANDO;
+    }
+
+    /**
+     * Comprueba que todos los bloques hayan finalizado y suma sus recuentos.
+     * Solo entonces guarda el total y el instante de fin tomado antes de la suma.
+     * Si falta algún resultado, conserva el estado y los datos anteriores.
+     *
+     * @throws IllegalStateException si el benchmark no está en ejecución o algún
+     *                               bloque no ha terminado correctamente
+     */
+    public synchronized void registrarFin() {
+        if (estado != EstadoEjecucion.EJECUTANDO)
+            throw new IllegalStateException("El estado debe ser EJECUTANDO");
+
+        long fin = System.nanoTime();
+        long sumaPrimos = 0;
+
+        for (ResultadoBloque resultadoBloque : resultadosBloques) {
+            if (resultadoBloque.getEstado() != EstadoBloque.FINALIZADO)
+                throw new IllegalStateException("El estado del bloque debe ser FINALIZADO");
+
+            sumaPrimos += resultadoBloque.getCantidadPrimos();
+        }
+
+        totalPrimos = sumaPrimos;
+        finNanos = fin;
+        estado = EstadoEjecucion.FINALIZADO;
     }
 }
