@@ -21,6 +21,30 @@ public final class ResultadoBloque {
         this.estado = EstadoBloque.PENDIENTE;
     }
 
+    public Bloque getBloque() {
+        return bloque;
+    }
+
+    public synchronized EstadoBloque getEstado() {
+        return estado;
+    }
+
+    public synchronized String getNombreHilo() {
+        return nombreHilo;
+    }
+
+    public synchronized int getPrioridad() {
+        return prioridad;
+    }
+
+    public synchronized long getCantidadPrimos() {
+        return cantidadPrimos;
+    }
+
+    public synchronized String getMensajeError() {
+        return mensajeError;
+    }
+
     /**
      * Guarda el nombre y la prioridad del trabajador y registra el instante de inicio.
      * Solo un bloque pendiente puede pasar a ejecución.
@@ -96,5 +120,26 @@ public final class ResultadoBloque {
             this.mensajeError = mensajeError;
             estado = EstadoBloque.ERROR;
         }
+    }
+
+    /**
+     * Devuelve la duración del procesamiento en milisegundos o cero si el bloque
+     * nunca se inició. Mientras se ejecuta o se detiene, usa el instante actual.
+     * Una vez terminado el procesamiento, usa el instante de fin registrado.
+     */
+    public synchronized double getDuracionMillis() {
+        long fin;
+        double duracion;
+
+        if (nombreHilo == null)
+            return 0.0;
+
+        if (estado == EstadoBloque.EJECUTANDO || estado == EstadoBloque.DETENIENDO) {
+            fin = System.nanoTime();
+        }
+        else fin = finNanos;
+
+        duracion = (fin - inicioNanos) / 1_000_000.0;
+        return duracion;
     }
 }
