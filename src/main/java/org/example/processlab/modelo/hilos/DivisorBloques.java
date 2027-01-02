@@ -8,6 +8,15 @@ public final class DivisorBloques {
     private DivisorBloques() {
     }
 
+    /**
+     * Divide los números del 2 al límite incluido en bloques consecutivos, sin
+     * repetir ni omitir números. Si la división no es exacta, asigna un número
+     * adicional a cada uno de los primeros bloques hasta agotar el resto.
+     *
+     * @param configuracion indica el límite y la cantidad de bloques
+     * @return bloques ordenados por intervalo y numerados a partir de 1
+     * @throws IllegalArgumentException si la configuración es nula
+     */
     public static List<Bloque> dividir(ConfiguracionBenchmark configuracion) {
         if (configuracion == null)
             throw new IllegalArgumentException("El objeto no puede ser nulo");
