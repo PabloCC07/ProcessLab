@@ -24,7 +24,7 @@ public final class ResultadoBenchmark {
      */
     public ResultadoBenchmark(ConfiguracionBenchmark configuracion, TipoImplementacion implementacion) {
         if (configuracion == null || implementacion == null)
-            throw new IllegalArgumentException("");
+            throw new IllegalArgumentException("La configuración y el tipo de implementación no pueden ser nulos");
 
         this.configuracion = configuracion;
         this.implementacion = implementacion;
@@ -36,5 +36,13 @@ public final class ResultadoBenchmark {
         for (Bloque bloque : listaBloques) {
             this.resultadosBloques.add(new ResultadoBloque(bloque));
         }
+    }
+
+    public synchronized void registrarInicio() {
+        if (estado != EstadoEjecucion.PENDIENTE)
+            throw new IllegalStateException("El estado debe ser PENDIENTE");
+
+        inicioNanos = System.nanoTime();
+        estado = EstadoEjecucion.EJECUTANDO;
     }
 }
