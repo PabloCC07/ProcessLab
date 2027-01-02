@@ -78,4 +78,18 @@ public final class ResultadoBenchmark {
         finNanos = fin;
         estado = EstadoEjecucion.FINALIZADO;
     }
+
+    /**
+     * Si el benchmark está en ejecución, registra la solicitud de detención y
+     * la comunica a cada bloque. Solo los bloques en ejecución pasan a DETENIENDO.
+     * La cancelación se confirma cuando los trabajadores dejan de procesarlos.
+     */
+    public synchronized void registrarSolicitudDetencion() {
+        if (estado == EstadoEjecucion.EJECUTANDO) {
+            estado = EstadoEjecucion.DETENCION_SOLICITADA;
+            for (ResultadoBloque resultadoBloque : resultadosBloques) {
+                resultadoBloque.registrarSolicitudDetencion();
+            }
+        }
+    }
 }
