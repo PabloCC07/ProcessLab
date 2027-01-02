@@ -74,4 +74,27 @@ public final class ResultadoBloque {
             estado = EstadoBloque.CANCELADO;
         }
     }
+
+    /**
+     * Registra el fallo de un bloque pendiente, en ejecución o en proceso de detención.
+     * Guarda el instante de fin solo si el cálculo había comenzado y conserva los
+     * resultados de los bloques ya finalizados, cancelados o con un error previo.
+     *
+     * @param mensajeError descripción del fallo
+     * @throws IllegalArgumentException si el mensaje es nulo, vacío o solo contiene espacios en blanco
+     */
+    public synchronized void registrarError(String mensajeError) {
+        if (mensajeError == null || mensajeError.isBlank())
+            throw new IllegalArgumentException("El mensaje de error no es válido");
+
+        if (estado == EstadoBloque.EJECUTANDO ||
+                estado == EstadoBloque.DETENIENDO) {
+            this.mensajeError = mensajeError;
+            finNanos = System.nanoTime();
+            estado = EstadoBloque.ERROR;
+        } else if (estado == EstadoBloque.PENDIENTE) {
+            this.mensajeError = mensajeError;
+            estado = EstadoBloque.ERROR;
+        }
+    }
 }
