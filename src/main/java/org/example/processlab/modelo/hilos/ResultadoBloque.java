@@ -10,6 +10,9 @@ public final class ResultadoBloque {
     private long finNanos;
     private String mensajeError;
 
+    /**
+     * Crea el registro de un bloque pendiente de procesamiento. Rechaza un bloque nulo.
+     */
     public ResultadoBloque(Bloque bloque) {
         if (bloque != null)
             this.bloque = bloque;
@@ -18,6 +21,10 @@ public final class ResultadoBloque {
         this.estado = EstadoBloque.PENDIENTE;
     }
 
+    /**
+     * Guarda el nombre y la prioridad del trabajador y registra el instante de inicio.
+     * Solo un bloque pendiente puede pasar a ejecución.
+     */
     public synchronized void registrarInicio(Thread hilo) {
         if (hilo == null)
             throw new IllegalArgumentException("El hilo no puede ser nulo");
@@ -30,6 +37,10 @@ public final class ResultadoBloque {
         estado = EstadoBloque.EJECUTANDO;
     }
 
+    /**
+     * Guarda el total de primos y el instante de fin de un bloque en ejecución.
+     * Comprueba que el recuento esté entre cero y el tamaño del intervalo, ambos incluidos.
+     */
     public synchronized void registrarFin(long cantidadPrimos) {
         if (estado != EstadoBloque.EJECUTANDO)
             throw new IllegalStateException("El estado debe ser EJECUTANDO");
@@ -40,5 +51,27 @@ public final class ResultadoBloque {
         this.cantidadPrimos = cantidadPrimos;
         finNanos = System.nanoTime();
         estado = EstadoBloque.FINALIZADO;
+    }
+
+    /**
+     * Marca el bloque en ejecución como DETENIENDO mientras el trabajador responde
+     * a la solicitud de interrupción. Los demás estados se mantienen.
+     */
+    public synchronized void registrarSolicitudDetencion() {
+        if (estado == EstadoBloque.EJECUTANDO)
+            estado = EstadoBloque.DETENIENDO;
+    }
+
+    /**
+     * Confirma la cancelación y registra el instante de fin solo si el cálculo había comenzado.
+     * Conserva el estado y los tiempos de los bloques ya finalizados, cancelados o con error.
+     */
+    public synchronized void registrarCancelacion() {
+        if (estado == EstadoBloque.EJECUTANDO || estado == EstadoBloque.DETENIENDO) {
+            finNanos = System.nanoTime();
+            estado = EstadoBloque.CANCELADO;
+        } else if (estado == EstadoBloque.PENDIENTE) {
+            estado = EstadoBloque.CANCELADO;
+        }
     }
 }
